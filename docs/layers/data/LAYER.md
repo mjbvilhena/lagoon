@@ -54,6 +54,8 @@ Amendment approved by mjbvilhena on 2026-11-28. The accepted table row for Nativ
 
 Status-only update. The coordinate `com.lambdapioneer.argon2kt:argon2kt:1.6.0` is now declared on `:data`. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule. The accepted table row stays.
 
+Status-only update. The coordinates `net.zetetic:sqlcipher-android:4.6.1` and `com.google.crypto.tink:tink-android:1.24.0` are now declared on `:data`. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule. The accepted table rows stay.
+
 ## Forbidden dependencies
 
 - NEVER import Compose or `com.mjbvilhena.lagoon.ui`.

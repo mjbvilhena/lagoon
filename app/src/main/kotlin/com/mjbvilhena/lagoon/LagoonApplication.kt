@@ -6,8 +6,6 @@ import com.mjbvilhena.lagoon.data.crypto.AndroidVaultWrap
 import com.mjbvilhena.lagoon.data.crypto.Argon2RootDeriver
 import com.mjbvilhena.lagoon.data.crypto.AssetCommonPasswords
 import com.mjbvilhena.lagoon.data.crypto.FileVaultKeyStore
-import com.mjbvilhena.lagoon.data.item.ItemStore
-import com.mjbvilhena.lagoon.data.item.openInMemoryVault
 import com.mjbvilhena.lagoon.domain.vault.SALT_BYTES
 import com.mjbvilhena.lagoon.domain.vault.VaultKeySetup
 import com.mjbvilhena.lagoon.ui.VaultHost
@@ -34,6 +32,6 @@ open class LagoonApplication :
                     salt
                 },
             )
-        return RoomVaultSession(ItemStore(openInMemoryVault(this)), keys)
+        return RoomVaultSession(SwitchingVaultStore(this), keys)
     }
 }

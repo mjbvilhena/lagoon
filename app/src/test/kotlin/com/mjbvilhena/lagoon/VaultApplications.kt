@@ -65,6 +65,7 @@ private fun session(
         val memory = store as MemoryKeyStore
         memory.write(PersistedVaultKey(header, wrapper.wrap(root), AesGcmKeyCheck().seal(root, header.encode())))
     }
+    // Screen tests keep this in-memory store. The product opener is SwitchingVaultStore.
     return RoomVaultSession(ItemStore(openInMemoryVault(app)), keys)
 }
 

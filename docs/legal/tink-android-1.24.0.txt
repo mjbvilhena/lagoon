@@ -1,0 +1,7 @@
+com.google.crypto.tink:tink-android:1.24.0
+
+The Maven POM names the Apache License, Version 2.0.
+http://www.apache.org/licenses/LICENSE-2.0.txt
+
+The published jar contains no LICENSE file and no native library.
+The open-source licences screen in Settings is Draft US-59 and is not built here.

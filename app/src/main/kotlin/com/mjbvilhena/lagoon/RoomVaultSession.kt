@@ -29,10 +29,17 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
 
-internal class RoomVaultSession(
-    private val store: ItemStore,
+internal class RoomVaultSession private constructor(
+    private val source: VaultStoreSource,
     private val keys: VaultKeySetup,
+    initial: ItemStore,
 ) : VaultSession {
+    private var store: ItemStore = initial
+
+    constructor(source: VaultStoreSource, keys: VaultKeySetup) : this(source, keys, source.open(keys))
+
+    constructor(store: ItemStore, keys: VaultKeySetup) : this(FixedVaultStore(store), keys)
+
     private val pendingDeletes = linkedSetOf<String>()
     private var heldShare: ShareInput? = null
     private var prepared = false
@@ -123,6 +130,7 @@ internal class RoomVaultSession(
         if (outcome !is VaultOutcome.Created) {
             return PassphraseStep(outcomeMessage(outcome), vaultReady = false)
         }
+        store = source.replaceWithEncrypted(keys)
         val pending = heldShare
         heldShare = null
         if (pending == null) {
@@ -143,8 +151,12 @@ internal class RoomVaultSession(
     }
 
     override fun unlockPassphrase(passphrase: String): PassphraseStep {
+        val wasReady = keys.phase() == VaultPhase.READY
         val outcome = keys.unlock(passphrase)
         val ready = outcome is VaultOutcome.Recreated
+        if (ready && !wasReady) {
+            store = source.replaceWithEncrypted(keys)
+        }
         return PassphraseStep(outcomeMessage(outcome), vaultReady = ready)
     }
 
