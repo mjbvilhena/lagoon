@@ -74,3 +74,14 @@ internal const val TOMBSTONE_TABLE =
         "`trashedAt` INTEGER NOT NULL, " +
         "`trashChangedAt` INTEGER NOT NULL, " +
         "PRIMARY KEY(`itemId`))"
+
+/**
+ * The pending delete lives in the vault database. The row is the item id and,
+ * once the confirmation has ended, that instant. It does not store the item body.
+ */
+internal const val PENDING_DELETE_TABLE =
+    "CREATE TABLE IF NOT EXISTS `pending_delete` (" +
+        "`itemId` TEXT NOT NULL, " +
+        "`confirmationEndedAt` INTEGER, " +
+        "PRIMARY KEY(`itemId`), " +
+        "FOREIGN KEY(`itemId`) REFERENCES `item`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )"

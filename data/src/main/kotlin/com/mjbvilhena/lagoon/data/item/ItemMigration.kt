@@ -33,6 +33,14 @@ val ITEM_MIGRATION_1_2: Migration =
         }
     }
 
+/** Adds an empty pending-delete table. Item rows are not rewritten. */
+val ITEM_MIGRATION_2_3: Migration =
+    object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(PENDING_DELETE_TABLE)
+        }
+    }
+
 fun migrateLegacyDatabase(
     db: SupportSQLiteDatabase,
     migrationAt: Long,

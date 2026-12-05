@@ -58,6 +58,8 @@ Status-only update. The coordinates `net.zetetic:sqlcipher-android:4.6.1` and `c
 
 Status-only update. The vault database creates FTS5 table `item_fts` in that same file, with `tokenize = 'unicode61 remove_diacritics 2'`. The item id sits in `item_fts_id` and is not an indexed column. Weights stay in the domain. There is no second index file. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
 
+Status-only update. A pending delete is a row in `pending_delete` inside the vault database US-35 already opens. The row stores the item id and, once the confirmation has ended, that instant. It does not store the item body. There is no new HKDF purpose. The row is not an item field and is not handed to a sync writer. Draft US-18 is that writer and is not built here. Room schema version 3 adds the empty table. Item rows are not rewritten. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
+
 ## Forbidden dependencies
 
 - NEVER import Compose or `com.mjbvilhena.lagoon.ui`.

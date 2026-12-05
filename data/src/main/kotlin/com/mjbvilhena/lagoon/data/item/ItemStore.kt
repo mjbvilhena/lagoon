@@ -7,10 +7,13 @@ import com.mjbvilhena.lagoon.domain.item.Item
 import com.mjbvilhena.lagoon.domain.item.ItemId
 import com.mjbvilhena.lagoon.domain.item.ItemType
 import com.mjbvilhena.lagoon.domain.item.LocalSchedule
+import com.mjbvilhena.lagoon.domain.item.PendingDelete
 import com.mjbvilhena.lagoon.domain.item.PersonalNote
 import com.mjbvilhena.lagoon.domain.item.Tombstone
 import com.mjbvilhena.lagoon.domain.item.decodeFired
 import com.mjbvilhena.lagoon.domain.item.encodeFired
+import com.mjbvilhena.lagoon.domain.item.moveToTrash
+import com.mjbvilhena.lagoon.domain.item.pendingTrashInstant
 import com.mjbvilhena.lagoon.domain.search.MarkedText
 import com.mjbvilhena.lagoon.domain.search.SearchIndex
 import com.mjbvilhena.lagoon.domain.search.SearchMatch
@@ -60,6 +63,52 @@ class ItemStore(
         itemId: String,
         words: List<String>,
     ): MarkedText = fts.marked(itemId, words)
+
+    /**
+     * The pending row is committed on its own, before any trash write.
+     * A crash after this returns leaves the row and does not move the item.
+     */
+    fun storePendingDelete(
+        itemId: ItemId,
+        confirmationEndedAt: Long?,
+    ) {
+        database.items().insertPendingDelete(
+            PendingDeleteEntity(
+                itemId = itemId.value,
+                confirmationEndedAt = confirmationEndedAt,
+            ),
+        )
+    }
+
+    fun clearPendingDelete(itemId: ItemId) {
+        database.items().deletePendingDelete(itemId.value)
+    }
+
+    fun pendingDeletes(): List<PendingDelete> =
+        database.items().pendingDeletes().map { row ->
+            PendingDelete(
+                itemId = ItemId(row.itemId),
+                confirmationEndedAt = row.confirmationEndedAt,
+            )
+        }
+
+    /**
+     * Finishes each stored pending delete. An item already in trash is left
+     * as it was, and the pending row is removed. The search index row is not
+     * removed: that cleanup waits for the tombstone, which this method does not write.
+     */
+    fun finishPendingDeletes(openedAt: Long) {
+        pendingDeletes().forEach { pending ->
+            val current = item(pending.itemId)
+            if (current == null || current.inTrash) {
+                clearPendingDelete(pending.itemId)
+                return@forEach
+            }
+            val endedAt = pendingTrashInstant(pending.confirmationEndedAt, openedAt)
+            save(moveToTrash(current, endedAt))
+            clearPendingDelete(pending.itemId)
+        }
+    }
 
     fun saveTombstone(tombstone: Tombstone) {
         database.items().insertTombstone(

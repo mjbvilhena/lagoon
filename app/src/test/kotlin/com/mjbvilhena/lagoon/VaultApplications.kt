@@ -69,6 +69,28 @@ private fun session(
     return RoomVaultSession(ItemStore(openInMemoryVault(app)), keys)
 }
 
+internal fun readyTestKeys(): VaultKeySetup {
+    val wrapper = ScreenWrap(hardware = true)
+    val memory = MemoryKeyStore()
+    val keys =
+        VaultKeySetup(
+            deriver = ScreenDeriver(allocate = true),
+            wrapper = wrapper,
+            check = AesGcmKeyCheck(),
+            store = memory,
+            passwords =
+                com.mjbvilhena.lagoon.domain.vault
+                    .CommonPasswordList { false },
+            clock = Clock { System.currentTimeMillis() },
+            salts = SaltSource { ByteArray(SALT_BYTES) { 4 } },
+        )
+    val header = VaultHeader.floor(ByteArray(SALT_BYTES) { 1 })
+    val root = ByteArray(32) { 2 }
+    wrapper.ensureWrappingKey()
+    memory.write(PersistedVaultKey(header, wrapper.wrap(root), AesGcmKeyCheck().seal(root, header.encode())))
+    return keys
+}
+
 private class ScreenDeriver(
     private val allocate: Boolean,
 ) : RootKeyDeriver {

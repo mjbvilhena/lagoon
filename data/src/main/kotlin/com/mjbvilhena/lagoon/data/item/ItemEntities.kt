@@ -100,6 +100,22 @@ data class TombstoneEntity(
     val trashChangedAt: Long,
 )
 
+@Entity(
+    tableName = "pending_delete",
+    foreignKeys = [
+        ForeignKey(
+            entity = ItemEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["itemId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
+data class PendingDeleteEntity(
+    @PrimaryKey val itemId: String,
+    val confirmationEndedAt: Long?,
+)
+
 data class ItemWithChildren(
     @Embedded val item: ItemEntity,
     @Relation(parentColumn = "id", entityColumn = "itemId")

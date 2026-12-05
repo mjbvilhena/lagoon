@@ -23,6 +23,15 @@ interface ItemDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     fun insertTombstone(tombstone: TombstoneEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun insertPendingDelete(pending: PendingDeleteEntity)
+
+    @Query("DELETE FROM pending_delete WHERE itemId = :itemId")
+    fun deletePendingDelete(itemId: String)
+
+    @Query("SELECT * FROM pending_delete")
+    fun pendingDeletes(): List<PendingDeleteEntity>
+
     @Query("DELETE FROM personal_note WHERE itemId = :itemId")
     fun deleteNotes(itemId: String)
 

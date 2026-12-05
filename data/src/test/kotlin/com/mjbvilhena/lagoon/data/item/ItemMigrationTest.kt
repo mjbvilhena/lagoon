@@ -56,7 +56,7 @@ class ItemMigrationTest {
         val opened =
             Room
                 .databaseBuilder(context, VaultDatabase::class.java, name)
-                .addMigrations(fixedClockMigration(migrationAt))
+                .addMigrations(fixedClockMigration(migrationAt), ITEM_MIGRATION_2_3)
                 .allowMainThreadQueries()
                 .build()
         val store = ItemStore(opened)
@@ -110,6 +110,53 @@ class ItemMigrationTest {
         assertNull(loaded?.userEditedAt)
         assertEquals(tombstone, storedTombstone)
         assertTrue(used.contains("round"))
+    }
+
+    @Test
+    fun versionTwoGainsAnEmptyPendingDeleteTableAndKeepsTheItem() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "vault-v2"
+        context.deleteDatabase(name)
+        val file = context.getDatabasePath(name)
+        file.parentFile?.mkdirs()
+        val sqlite = SQLiteDatabase.openOrCreateDatabase(file, null)
+        sqlite.execSQL(CURRENT_ITEM_TABLE)
+        sqlite.execSQL(PERSONAL_NOTE_TABLE)
+        sqlite.execSQL(PERSONAL_NOTE_INDEX)
+        sqlite.execSQL(ITEM_TAG_TABLE)
+        sqlite.execSQL(ITEM_TAG_INDEX)
+        sqlite.execSQL(ATTACHMENT_TABLE)
+        sqlite.execSQL(ATTACHMENT_INDEX)
+        sqlite.execSQL(TOMBSTONE_TABLE)
+        sqlite.execSQL(
+            "INSERT INTO item (id, type, title, body, sourceUrl, createdAt, updatedAt, lastSavedAt, " +
+                "inTrash, trashedAt, trashChangedAt, reminderDate, reminderHour, reminderMinute, " +
+                "expiryDate, expiryHour, expiryMinute, userEditedAt, sensitive, firedOccurrences, " +
+                "sourceDomain, sendingApp, ocrText, snapshotText, extractedText, foggyPreview) " +
+                "VALUES ('kept', 'NOTE', 'Kept', 'body', NULL, 10, 15, 20, 0, NULL, NULL, NULL, NULL, NULL, " +
+                "NULL, NULL, NULL, 12, 0, '', NULL, NULL, NULL, NULL, NULL, 0)",
+        )
+        sqlite.version = 2
+        sqlite.close()
+
+        val opened =
+            Room
+                .databaseBuilder(context, VaultDatabase::class.java, name)
+                .addMigrations(ITEM_MIGRATION_1_2, ITEM_MIGRATION_2_3)
+                .allowMainThreadQueries()
+                .build()
+        val store = ItemStore(opened)
+        val kept = store.item(ItemId("kept"))
+        store.storePendingDelete(ItemId("kept"), confirmationEndedAt = 4_000L)
+        val pending = store.pendingDeletes()
+        opened.close()
+        context.deleteDatabase(name)
+
+        assertEquals("Kept", kept?.title)
+        assertEquals(12L, kept?.userEditedAt)
+        assertFalse(kept?.inTrash ?: true)
+        assertEquals(1, pending.size)
+        assertEquals(4_000L, pending.single().confirmationEndedAt)
     }
 }
 
