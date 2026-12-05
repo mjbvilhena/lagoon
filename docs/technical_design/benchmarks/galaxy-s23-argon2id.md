@@ -1,6 +1,6 @@
 # Galaxy S23 Argon2id time
 
-This note is the US-95 record. US-95 stays Draft. Not approved. This note is not an approval marker. It does not amend ADR-0001. It does not change an Argon2id parameter.
+This note is the US-95 record. US-95 is Approved. Approved on 2026-12-05 by Scout, Mikey's Dev Bot, Mikey's Assistant, Mikey's Household Assistant and Mikey's Leisure Assistant under Miguel's delegation of 2026-10-17. This is an artefact approval. Implementation is not Done. This note is not an approval marker. It does not amend ADR-0001. It does not change an Argon2id parameter.
 
 ## Result
 
@@ -10,7 +10,7 @@ No time is recorded. No sample count is recorded. This note does not state `pass
 
 ## Build
 
-A measured median in this note is tied to the build that produced it.
+A measured median in this note is tied to the build that produced it by both the commit SHA and the APK hash.
 
 | Field | Value |
 | --- | --- |
@@ -36,7 +36,7 @@ No fingerprint is invented here. No time is written until that fingerprint is th
 
 ## Method
 
-Time only the native hash call. Library load time is excluded. That method is line 246 of `docs/technical_design/us-35-vault-key-plan.md`.
+Time only the native hash call. Library load time is excluded. That method is the Test method section of `docs/technical_design/us-35-vault-key-plan.md`.
 
 The library is `com.lambdapioneer.argon2kt:argon2kt:1.6.0`. The call passes its parameters explicitly, so a library default cannot apply. The parameters are the ADR-0001 floor, unchanged:
 
@@ -48,7 +48,7 @@ The library is `com.lambdapioneer.argon2kt:argon2kt:1.6.0`. The call passes its 
 - a 32-byte output
 - the 12-code-point fixture `FIXTURE_PASSPHRASE`, not a real person's passphrase
 
-Load the native library first. Start the clock after that load, on the hash call only, and stop it when that call returns. Run the call at least three times. Record each time and the median in this note, with the commit SHA and/or the APK hash of that build.
+Load the native library first. Start the clock after that load, on the hash call only, and stop it when that call returns. Run the call at least three times. Record each time and the median in this note, with both the commit SHA and the APK hash of that build.
 
 The instrumented runner is `data/src/androidTest/kotlin/com/mjbvilhena/lagoon/data/crypto/Argon2FloorBenchmark.kt`. CI does not run it. A time from an emulator is not written here.
 
