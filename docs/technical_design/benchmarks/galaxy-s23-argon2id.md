@@ -1,4 +1,4 @@
-# Nokia 3 Argon2id time
+# Galaxy S23 Argon2id time
 
 This note is the US-95 record. US-95 stays Draft. Not approved. This note is not an approval marker. It does not amend ADR-0001. It does not change an Argon2id parameter.
 
@@ -21,14 +21,15 @@ Neither value is invented here. `Argon2FloorBenchmark` is not this record.
 
 ## Device
 
-The times in this note come from a Nokia 3 (2017), 2 GB RAM, on the official Android 8.0 update, API 26. They do not come from an emulator. They do not come from a Moto E4.
+The times in this note come from Miguel's Samsung Galaxy S23. The S23 is a high-end phone, so the measurement shows unlock time on real hardware and is not a low-end bound. They do not come from an emulator.
 
 | Field | Value |
 | --- | --- |
-| Phone | Nokia 3 (2017) |
-| RAM | 2 GB |
-| Android | official Android 8.0 update |
-| API | 26 |
+| Phone | Samsung Galaxy S23 |
+| Class | high-end phone. The measurement is not a low-end bound. |
+| RAM | not yet recorded |
+| Android | not yet recorded |
+| API | not yet recorded |
 | Android build fingerprint | not yet recorded |
 
 No fingerprint is invented here. No time is written until that fingerprint is the fingerprint of the phone the times came from.
@@ -49,10 +50,10 @@ The library is `com.lambdapioneer.argon2kt:argon2kt:1.6.0`. The call passes its 
 
 Load the native library first. Start the clock after that load, on the hash call only, and stop it when that call returns. Run the call at least three times. Record each time and the median in this note, with the commit SHA and/or the APK hash of that build.
 
-The instrumented runner is `data/src/androidTest/kotlin/com/mjbvilhena/lagoon/data/crypto/Argon2FloorBenchmark.kt`. CI does not run it. A time from an emulator, or from a Moto E4, is not written here.
+The instrumented runner is `data/src/androidTest/kotlin/com/mjbvilhena/lagoon/data/crypto/Argon2FloorBenchmark.kt`. CI does not run it. A time from an emulator is not written here.
 
 ## Pass mark
 
 Decision 7, approved by mjbvilhena on 2026-11-28, is the pass mark. When a median is recorded, this note states `passed` if that median is strictly under 1000 ms, and `not passed` otherwise. A median of 1000 ms or more is still recorded. The floor is not lowered. US-95 itself still passes when the recorded word is `not passed`.
 
-US-35 is not Done without this record. What a `not passed` median means for US-35 Done is an open question for mjbvilhena. This note does not settle it.
+Recording the median is enough for US-35 Done, whatever the result, even if it is 1 second or more. Approved by mjbvilhena on 2026-12-05. US-35 is not Done without this record.
