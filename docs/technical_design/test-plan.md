@@ -350,6 +350,12 @@ TP-40 through TP-47 are the US-35 vault key plan rows. Approved by mjbvilhena on
 | TP-46 | US-50 on that database. At the same term frequency and the same field length, a title match ranks above a tag match, and a tag match ranks above a body match. An OCR-only match and a body-only match do not outrank each other on weight. A phrase ranks above the same words scattered. Recency orders a tie and does not beat a higher score. "cafe" and the prefix "caf" match "café" under `unicode61 remove_diacritics 2`. The same query twice returns the same order. | integration | The closer match is buried, or accent folding is dropped | planned |
 | TP-47 | US-92. Saving an edit re-indexes the edited field from the new text inside the encrypted FTS5 table. There is no second plaintext index. For an ordinary item, an added word finds the item, a removed word no longer finds it because of that word, and a kept word still finds it. The sensitive search after the US-37 unlock stays unmet while US-37 is Draft. | integration | An edit is missing from search, or a plaintext index is written beside the vault | planned |
 
+TP-48 is the US-95 hardware record. It is planned. It is not passing. It is not part of decision 6. This row is not an amendment approval of the test plan. US-95 stays Draft. The median is NOT YET MEASURED.
+
+| ID | Behavior | Level | Risk if wrong | Status |
+| --- | --- | --- | --- | --- |
+| TP-48 | US-95. `docs/technical_design/benchmarks/nokia-3-argon2id.md` records each native Argon2id hash time and the median from a Nokia 3 (2017), 2 GB RAM, on the official Android 8.0 update, API 26, with that phone's Android build fingerprint. The times come from that phone, not an emulator and not a Moto E4. Library load is excluded (vault key plan line 246). The library is `com.lambdapioneer.argon2kt:argon2kt:1.6.0` with the ADR-0001 parameters passed explicitly. The note ties the times to the build by commit SHA and/or APK hash. It states `passed` when the median is strictly under 1000 ms and `not passed` otherwise. A median of 1000 ms or more is still recorded. The floor is not lowered. Until a run exists the note says the median is NOT YET MEASURED and states no time. | hardware | An emulator or a Moto E4 time is treated as the Nokia 3 record, a time is invented, or the floor is lowered | planned |
+
 ## Anti-patterns
 
 - A test that only asserts a mock was called, with no oracle from a story or an ADR.

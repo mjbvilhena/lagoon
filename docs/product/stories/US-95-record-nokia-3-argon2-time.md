@@ -18,28 +18,36 @@ Record the Nokia 3 Argon2id time.
 
 ## Background
 
-- Accepted ADR-0001 says unlock time at the floor is measured on a Nokia 3 (2017), 2 GB RAM, on the official Android 8.0 update, API 26, and the measurement is recorded with the build. That record sets no pass or fail number of seconds. A slow result is not a reason to lower the floor without a new ADR.
-- Decision 7 of `docs/technical_design/us-35-vault-key-plan.md` is a median under 1 second. Approved by mjbvilhena on 2026-11-28. He typed "Approve 4, 5 and 7" at 10:13 GMT. The result is recorded either way. The floor is never lowered. No measurement is in the tree.
-- Slice 1 wires `com.lambdapioneer.argon2kt:argon2kt:1.6.0` and adds `Argon2FloorBenchmark`. That benchmark is not a Nokia 3 run. An emulator is not that phone.
-- Domain constraints: `docs/domain/vault/DOMAIN.md` is approved. Approved by mjbvilhena on 2026-10-20. Its MUST rules apply. Do not invent further rules.
-- Out of scope: lowering memory, iterations, or parallelism. SQLCipher and Tink. A Moto E4. Calling US-35 Done.
+- Accepted ADR-0001 says unlock time at the floor is measured on a Nokia 3 (2017), 2 GB RAM, on the official Android 8.0 update, API 26, and the measurement is recorded with the build. That record sets no pass or fail number of seconds. A slow result is not a reason to lower the floor without a new ADR. This story does not amend ADR-0001.
+- The named record is `docs/technical_design/benchmarks/nokia-3-argon2id.md`. Times in that note are tied to the build by commit SHA and/or APK hash. The median there is NOT YET MEASURED. No time is in that note.
+- Decision 7 of `docs/technical_design/us-35-vault-key-plan.md` is a median under 1 second. Approved by mjbvilhena on 2026-11-28. He typed "Approve 4, 5 and 7" at 10:13 GMT. The result is recorded either way. The floor is never lowered. Line 246 of that plan is the method: load the native library first, then time only the hash call.
+- The library is `com.lambdapioneer.argon2kt:argon2kt:1.6.0`. Every timed call passes memory 65536 KiB, iterations 3, parallelism 1, a fixed 16-byte salt, a 32-byte output, and version 0x13. Those are the ADR-0001 parameters. Library defaults do not apply. This story does not change them.
+- Slice 1 wires that library and adds `Argon2FloorBenchmark`. That benchmark is not a Nokia 3 run. An emulator is not that phone. A Moto E4 is not that phone.
+- Domain constraints: `docs/domain/vault/DOMAIN.md` is approved. Approved by mjbvilhena on 2026-10-20. Its MUST rules apply, including deriving the vault key with a slow memory-hard KDF and a salt, and never storing the passphrase or the vault key. Do not invent further rules. The data-layer note already requires those explicit parameters. This story does not add a layer rule.
+- Out of scope: lowering memory, iterations, or parallelism. SQLCipher and Tink. A Moto E4. Calling US-35 Done. Settling what a `not passed` median means for US-35 Done.
 
 ## Acceptance criteria
 
 - **Scenario: the Nokia 3 time is recorded** — Must
-  - Given a Nokia 3 (2017), 2 GB RAM, on the official Android 8.0 update, API 26
-  - And the native library is loaded first
-  - When the native Argon2id call runs at memory 65536 KiB, iterations 3, parallelism 1, a fixed 16-byte salt, a 32-byte output, and version 0x13
-  - And the passphrase is a 12-code-point fixture, not a real person's passphrase
+  - Given a Nokia 3 (2017), 2 GB RAM, on the official Android 8.0 update, API 26, and that phone's Android build fingerprint
+  - And the times come from that phone, not an emulator and not a Moto E4
+  - And `com.lambdapioneer.argon2kt:argon2kt:1.6.0` is loaded before the clock starts
+  - And the call passes explicit parameters, so a library default cannot apply: memory 65536 KiB, iterations 3, parallelism 1, a fixed 16-byte salt, a 32-byte output, and version 0x13
+  - And the passphrase is the 12-code-point fixture `FIXTURE_PASSPHRASE`, not a real person's passphrase
   - And the call runs at least three times
-  - Then each time and the median are recorded with the build
+  - When only the native Argon2id hash call is timed, excluding library load time (line 246 of `docs/technical_design/us-35-vault-key-plan.md`)
+  - Then each time and the median are written in `docs/technical_design/benchmarks/nokia-3-argon2id.md`, tied to the build by commit SHA and/or APK hash
+  - And that note names the Nokia 3 (2017), 2 GB RAM, the official Android 8.0 update, API 26, and the Android build fingerprint
+  - And that note states that the times come from that phone, not an emulator and not a Moto E4
+  - And that note states `passed` when the median is strictly under 1000 ms, and `not passed` otherwise
+  - And a median of 1000 ms or more is still recorded
+  - And US-95 itself still passes
   - And the floor is not lowered
-  - And a result of 1 second or more is still recorded
-  - And an emulator time is not this record
 - **Scenario: no phone yet** — Must
   - Given no Nokia 3 run is in the tree
-  - When the record is read
-  - Then it says the median is not yet measured
+  - When `docs/technical_design/benchmarks/nokia-3-argon2id.md` is read
+  - Then it says the median is NOT YET MEASURED
+  - And it states no time
 
 ## Analytics and observability (optional)
 
@@ -51,9 +59,10 @@ No screen. The fixture passphrase is not shown as guidance.
 
 ## Dependencies and risks
 
-- The instrumented benchmark is `data/src/androidTest/kotlin/com/mjbvilhena/lagoon/data/crypto/Argon2FloorBenchmark.kt`. CI does not run it.
-- US-35 stays not Done until this record exists, whether or not the median is under 1 second.
+- The instrumented benchmark is `data/src/androidTest/kotlin/com/mjbvilhena/lagoon/data/crypto/Argon2FloorBenchmark.kt`. CI does not run it. An emulator time from that class is not this record.
+- US-35 is not Done without this record.
+- Open question for mjbvilhena: what a median the record states as `not passed` means for US-35 Done. This story does not settle that.
 
 ## Implementation notes
 
-Do not claim a median. No hardware run exists at the time this story is drafted.
+Do not claim a median. No hardware run exists. The record says the median is NOT YET MEASURED. Do not invent a time, a commit SHA, an APK hash, or an Android build fingerprint.
