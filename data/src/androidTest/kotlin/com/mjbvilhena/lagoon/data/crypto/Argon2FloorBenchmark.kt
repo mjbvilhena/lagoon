@@ -11,7 +11,8 @@ import org.junit.runner.RunWith
 
 /**
  * Times the native Argon2id call at the ADR-0001 floor.
- * A Nokia 3 (2017) median is not yet measured. This runner is not that phone.
+ * A Samsung Galaxy S23 median is not yet measured. This runner is not that phone.
+ * The S23 is a high-end phone, so the measurement is not a low-end bound.
  * The floor is not lowered from a result here.
  */
 @RunWith(AndroidJUnit4::class)
@@ -44,6 +45,6 @@ class Argon2FloorBenchmark {
             password.wipe()
         }
         val median = times.sorted()[times.size / 2]
-        println("argon2 floor times ms=$times median=$median nokia3=not-measured")
+        println("argon2 floor times ms=$times median=$median galaxyS23=not-measured")
     }
 }
