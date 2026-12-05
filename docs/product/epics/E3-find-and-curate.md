@@ -66,7 +66,7 @@ Miguel, looking back through what he kept.
 - US-12 Edit an item, including why it matters
 - US-13 Delete an item and undo it
 - US-92 Re-index an item after an edit. Draft. Not approved.
-- US-93 Finish a delete after the process dies. Draft. Not approved.
+- US-93 Finish a delete after the process dies. Approved on 2026-11-28 by Scout, Mikey's Dev Bot, Mikey's Assistant, Mikey's Household Assistant and Mikey's Leisure Assistant under Miguel's delegation of 2026-10-17. This is an artefact approval. The approval covers the non-security scope. Security criteria approved by mjbvilhena on 2026-11-28. That marker covers only the storage criterion. The story is Done.
 - US-94 Put related records back when a delete is undone. Draft. Not approved.
 - US-14 Manage tags
 - US-15 Search with ranked, highlighted matches. Approved on 2026-10-18 by Scout, Mikey's Dev Bot, Mikey's Assistant, Mikey's Household Assistant and Mikey's Leisure Assistant on behalf of mjbvilhena.

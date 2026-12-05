@@ -76,6 +76,8 @@ The item is the aggregate root for its attachments, personal-note entries, tag l
 - Security criteria approved by mjbvilhena on 2026-10-22. During a pending forgotten-passphrase reset, Forget this phone requires the current passphrase, the same as US-78. Until the reset completes, the current passphrase is the old passphrase. The new passphrase counts only after the reset completes.
 - Security criteria approved by mjbvilhena on 2026-10-22. The returning phone's orphan-attachment cleanup deletes local copies only, never a Drive object.
 - Amendment approved by mjbvilhena on 2026-10-22. That cleanup runs after the rebuild from Drive. Attachments of items that are live or in trash are rebuilt from Drive.
+Status-only update. A pending delete is local to this phone. The row stores the item id and, once the confirmation has ended, that instant. It is not an item field, not a tombstone, and not a sync record. Trash fields are written when the delete completes, and those fields still follow ADR-0002. The search index row and the attachment rows stay until the tombstone. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
+
 - **Tag.** The name is the identity, compared case-insensitively (spec, US-29). US-29 is Draft. The specification already states rename-and-merge.
 - **Topic.** Links and notes. Sensitive topic notes stay hidden until the US-37 unlock (US-75). Unlink and merge of a saved topic are US-48 only, and US-48 is Draft.
 

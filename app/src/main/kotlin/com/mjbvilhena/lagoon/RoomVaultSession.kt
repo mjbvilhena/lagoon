@@ -10,7 +10,6 @@ import com.mjbvilhena.lagoon.domain.item.PersonalNote
 import com.mjbvilhena.lagoon.domain.item.detailContent
 import com.mjbvilhena.lagoon.domain.item.editItem
 import com.mjbvilhena.lagoon.domain.item.homeItems
-import com.mjbvilhena.lagoon.domain.item.moveToTrash
 import com.mjbvilhena.lagoon.domain.search.SearchPresentation
 import com.mjbvilhena.lagoon.domain.search.presentSearch
 import com.mjbvilhena.lagoon.domain.share.NOTHING_SAVED
@@ -35,14 +34,28 @@ internal class RoomVaultSession private constructor(
     private val source: VaultStoreSource,
     private val keys: VaultKeySetup,
     initial: ItemStore,
+    private val clock: () -> Long,
 ) : VaultSession {
     private var store: ItemStore = initial
 
-    constructor(source: VaultStoreSource, keys: VaultKeySetup) : this(source, keys, source.open(keys))
+    init {
+        if (keys.phase() == VaultPhase.READY) {
+            store.finishPendingDeletes(clock())
+        }
+    }
 
-    constructor(store: ItemStore, keys: VaultKeySetup) : this(FixedVaultStore(store), keys)
+    constructor(
+        source: VaultStoreSource,
+        keys: VaultKeySetup,
+        clock: () -> Long = { System.currentTimeMillis() },
+    ) : this(source, keys, source.open(keys), clock)
 
-    private val pendingDeletes = linkedSetOf<String>()
+    constructor(
+        store: ItemStore,
+        keys: VaultKeySetup,
+        clock: () -> Long = { System.currentTimeMillis() },
+    ) : this(FixedVaultStore(store), keys, clock)
+
     private var heldShare: ShareInput? = null
     private var prepared = false
     private var memoryBlocked = false
@@ -65,7 +78,10 @@ internal class RoomVaultSession private constructor(
         }
     }
 
-    override fun home(): List<Item> = homeItems(store.all()).filter { it.id.value !in pendingDeletes }
+    override fun home(): List<Item> {
+        val pending = store.pendingDeletes().map { it.itemId.value }.toSet()
+        return homeItems(store.all()).filter { it.id.value !in pending }
+    }
 
     override fun search(query: String): SearchPresentation = presentSearch(query, store)
 
@@ -93,19 +109,23 @@ internal class RoomVaultSession private constructor(
     override fun item(id: String): Item? = store.item(ItemId(id))
 
     override fun beginDelete(id: String) {
-        pendingDeletes.add(id)
+        if (store.item(ItemId(id)) == null) {
+            return
+        }
+        store.storePendingDelete(ItemId(id), confirmationEndedAt = null)
     }
 
     override fun undoDelete(id: String) {
-        pendingDeletes.remove(id)
+        store.clearPendingDelete(ItemId(id))
     }
 
     override fun confirmDelete(now: Long) {
-        pendingDeletes.toList().forEach { id ->
-            val item = store.item(ItemId(id)) ?: return@forEach
-            store.save(moveToTrash(item, now))
+        store.pendingDeletes().forEach { pending ->
+            if (pending.confirmationEndedAt == null) {
+                store.storePendingDelete(pending.itemId, now)
+            }
         }
-        pendingDeletes.clear()
+        store.finishPendingDeletes(now)
     }
 
     override fun passphrasePhase(): VaultPhase = keys.phase()
@@ -135,6 +155,7 @@ internal class RoomVaultSession private constructor(
             return PassphraseStep(outcomeMessage(outcome), vaultReady = false)
         }
         store = source.replaceWithEncrypted(keys)
+        store.finishPendingDeletes(clock())
         val pending = heldShare
         heldShare = null
         if (pending == null) {
@@ -160,6 +181,7 @@ internal class RoomVaultSession private constructor(
         val ready = outcome is VaultOutcome.Recreated
         if (ready && !wasReady) {
             store = source.replaceWithEncrypted(keys)
+            store.finishPendingDeletes(clock())
         }
         return PassphraseStep(outcomeMessage(outcome), vaultReady = ready)
     }

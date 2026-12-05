@@ -128,6 +128,27 @@ fun markRepeatShare(
 }
 
 /**
+ * Local to this phone. It is not an item field and it is not a tombstone.
+ * A sync writer is not given this record. Draft US-18 builds that writer.
+ * [confirmationEndedAt] is set when the undo window has already ended.
+ * Null means the undo snackbar was still showing.
+ */
+data class PendingDelete(
+    val itemId: ItemId,
+    val confirmationEndedAt: Long?,
+)
+
+/**
+ * The trash instant for a pending delete.
+ * A stored confirmation instant is kept. A missing instant means the snackbar
+ * was still showing, so the instant is when this launch finishes the delete.
+ */
+fun pendingTrashInstant(
+    confirmationEndedAt: Long?,
+    openedAt: Long,
+): Long = confirmationEndedAt ?: openedAt
+
+/**
  * Trash fields as accepted ADR-0002 defines them when undo ends.
  * This does not write a tombstone.
  */
