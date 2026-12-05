@@ -56,6 +56,8 @@ Status-only update. The coordinate `com.lambdapioneer.argon2kt:argon2kt:1.6.0` i
 
 Status-only update. The coordinates `net.zetetic:sqlcipher-android:4.6.1` and `com.google.crypto.tink:tink-android:1.24.0` are now declared on `:data`. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule. The accepted table rows stay.
 
+Status-only update. The vault database creates FTS5 table `item_fts` in that same file, with `tokenize = 'unicode61 remove_diacritics 2'`. The item id sits in `item_fts_id` and is not an indexed column. Weights stay in the domain. There is no second index file. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
+
 ## Forbidden dependencies
 
 - NEVER import Compose or `com.mjbvilhena.lagoon.ui`.

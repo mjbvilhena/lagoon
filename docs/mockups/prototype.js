@@ -41,6 +41,7 @@
     undo: "Undo",
     keep: "Keep separate",
     emptyHome: "Nothing is saved yet.",
+    nothingMatched: "Nothing matched.",
     noteEmpty: "The note was not saved.",
     titleRequired: "A title is required.",
     enrich: "Page details are not available",
@@ -760,6 +761,10 @@
       hits.sort(function (a, b) { return b.s - a.s || b.it.savedAt.localeCompare(a.it.savedAt); });
     }
     var html = '<label class="field"><input id="q" data-bind="query" data-live="1" aria-label="Search" autocomplete="off" value="' + esc(S.query) + '"></label>';
+    if (!q) {
+      return html + homeItems().map(function (it) { return row(it); }).join("");
+    }
+    if (!hits.length) html += '<p class="empty">' + esc(COPY.nothingMatched) + "</p>";
     html += hits.map(function (x) {
       var it = x.it;
       if (it.sensitive && !S.sessionOpen) {

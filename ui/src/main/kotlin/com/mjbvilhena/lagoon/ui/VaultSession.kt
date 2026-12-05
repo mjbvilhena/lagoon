@@ -4,6 +4,7 @@ import com.mjbvilhena.lagoon.domain.item.DetailContent
 import com.mjbvilhena.lagoon.domain.item.EditResult
 import com.mjbvilhena.lagoon.domain.item.Item
 import com.mjbvilhena.lagoon.domain.item.PersonalNote
+import com.mjbvilhena.lagoon.domain.search.SearchPresentation
 import com.mjbvilhena.lagoon.domain.share.ShareInput
 import com.mjbvilhena.lagoon.domain.vault.VaultPhase
 
@@ -19,6 +20,8 @@ interface VaultSession {
     ): String
 
     fun home(): List<Item>
+
+    fun search(query: String): SearchPresentation
 
     fun detail(id: String): DetailContent?
 

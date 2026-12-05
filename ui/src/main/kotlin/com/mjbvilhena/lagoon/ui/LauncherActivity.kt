@@ -6,7 +6,14 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.Editable
+import android.text.InputType
+import android.text.Spannable
+import android.text.SpannableString
+import android.text.TextWatcher
+import android.text.style.BackgroundColorSpan
 import android.view.View
+import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -21,17 +28,22 @@ import com.mjbvilhena.lagoon.domain.item.PersonalNote
 import com.mjbvilhena.lagoon.domain.item.TITLE_REQUIRED
 import com.mjbvilhena.lagoon.domain.item.UNDO
 import com.mjbvilhena.lagoon.domain.item.addNote
+import com.mjbvilhena.lagoon.domain.search.NOTHING_MATCHED
+import com.mjbvilhena.lagoon.domain.search.SearchPresentation
+import com.mjbvilhena.lagoon.domain.search.SearchRow
+import com.mjbvilhena.lagoon.domain.search.TextSpan
 import com.mjbvilhena.lagoon.domain.vault.SETTINGS
 import com.mjbvilhena.lagoon.domain.vault.VaultPhase
 import java.time.Instant
 import java.time.ZoneId
 
-/** Home, detail, and edit. It does not request permissions. */
+/** Home, detail, edit, and search. It does not request permissions. */
 class LauncherActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private var screen = Screen.Home
     private var itemId: String? = null
     private var pendingDelete: String? = null
+    private var searchQuery: String = ""
     private val confirmDelete =
         Runnable {
             finishPendingDelete()
@@ -75,8 +87,52 @@ class LauncherActivity : Activity() {
         if (pendingDelete != null) {
             column.addView(snackbar())
         }
+        column.addView(action(SEARCH) { showSearch() })
         column.addView(action(SETTINGS) { startActivity(Intent(this, SettingsActivity::class.java)) })
         setContentView(scroll(column))
+    }
+
+    private fun showSearch() {
+        screen = Screen.Search
+        val column = column()
+        column.addView(label(SEARCH))
+        val results = column()
+        val query =
+            searchField(searchQuery) { text ->
+                searchQuery = text
+                fillSearch(results)
+            }
+        column.addView(query)
+        column.addView(results)
+        column.addView(action(HOME) { showHome() })
+        fillSearch(results)
+        setContentView(scroll(column))
+        query.requestFocus()
+    }
+
+    private fun fillSearch(results: LinearLayout) {
+        results.removeAllViews()
+        when (val presentation = vault().search(searchQuery)) {
+            SearchPresentation.Home -> {
+                val items = vault().home()
+                if (items.isEmpty()) {
+                    results.addView(label(NOTHING_SAVED_YET))
+                }
+                items.forEach { item -> results.addView(row(item)) }
+            }
+            SearchPresentation.Miss -> results.addView(label(NOTHING_MATCHED))
+            is SearchPresentation.Hits -> presentation.rows.forEach { row -> results.addView(hit(row)) }
+        }
+    }
+
+    @Deprecated("Activity back returns to the home list from search, detail, and edit.")
+    override fun onBackPressed() {
+        if (screen == Screen.Home) {
+            @Suppress("DEPRECATION")
+            super.onBackPressed()
+        } else {
+            showHome()
+        }
     }
 
     private fun showDetail(id: String) {
@@ -202,6 +258,14 @@ class LauncherActivity : Activity() {
         return bar
     }
 
+    private fun hit(row: SearchRow): Button {
+        val spoken = if (row.snippet.isEmpty()) row.title else row.title + "\n" + row.snippet
+        return action(spoken) { showDetail(row.itemId) }.apply {
+            text = highlighted(row)
+            contentDescription = spoken
+        }
+    }
+
     private fun row(item: Item): Button {
         val sensitive = item.sensitive
         val title = if (sensitive) "Sensitive" else item.title
@@ -262,6 +326,67 @@ class LauncherActivity : Activity() {
 
     private fun field(value: String): EditText = EditText(this).apply { setText(value) }
 
+    private fun searchField(
+        value: String,
+        onChange: (String) -> Unit,
+    ): EditText =
+        EditText(this).apply {
+            setText(value)
+            contentDescription = SEARCH
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            setSelection(text.length)
+            addTextChangedListener(
+                object : TextWatcher {
+                    override fun beforeTextChanged(
+                        s: CharSequence?,
+                        start: Int,
+                        count: Int,
+                        after: Int,
+                    ) = Unit
+
+                    override fun onTextChanged(
+                        s: CharSequence?,
+                        start: Int,
+                        before: Int,
+                        count: Int,
+                    ) = Unit
+
+                    override fun afterTextChanged(s: Editable?) {
+                        onChange(s?.toString().orEmpty())
+                    }
+                },
+            )
+        }
+
+    private fun highlighted(row: SearchRow): SpannableString {
+        val text = if (row.snippet.isEmpty()) row.title else row.title + "\n" + row.snippet
+        val span = SpannableString(text)
+        row.titleSpans.forEach { mark -> applyMark(span, mark) }
+        if (row.snippet.isNotEmpty()) {
+            val offset = row.title.length + 1
+            row.snippetSpans.forEach { mark ->
+                applyMark(span, TextSpan(offset + mark.start, offset + mark.end))
+            }
+        }
+        return span
+    }
+
+    private fun applyMark(
+        span: SpannableString,
+        mark: TextSpan,
+    ) {
+        if (mark.start < 0 || mark.end > span.length || mark.start >= mark.end) {
+            return
+        }
+        span.setSpan(
+            BackgroundColorSpan(0xFFFFF3C4.toInt()),
+            mark.start,
+            mark.end,
+            Spannable.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
+    }
+
     private fun action(
         name: String,
         onClick: () -> Unit,
@@ -293,5 +418,10 @@ class LauncherActivity : Activity() {
             ItemType.PDF -> "PDF"
         }
 
-    private enum class Screen { Home, Detail, Edit }
+    private enum class Screen { Home, Detail, Edit, Search }
+
+    private companion object {
+        const val SEARCH = "Search"
+        const val HOME = "Home"
+    }
 }

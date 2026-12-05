@@ -24,9 +24,13 @@ abstract class VaultDatabase : RoomDatabase() {
  * Opens an in-memory database. A file database is not opened here: vault bytes
  * stay off disk until a vault key exists.
  */
-fun openInMemoryVault(context: Context): VaultDatabase =
-    Room
-        .inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
-        .addMigrations(ITEM_MIGRATION_1_2)
-        .allowMainThreadQueries()
-        .build()
+fun openInMemoryVault(context: Context): VaultDatabase {
+    val database =
+        Room
+            .inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
+            .addMigrations(ITEM_MIGRATION_1_2)
+            .allowMainThreadQueries()
+            .build()
+    database.prepareSearch()
+    return database
+}
