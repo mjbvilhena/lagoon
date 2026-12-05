@@ -20,6 +20,21 @@ class VaultKeySetupTest {
         }
 
     @Test
+    fun withRootWipesTheArrayAfterTheBlock() {
+        val harness = harness()
+        create(harness, PHRASE)
+        var seen: ByteArray? = null
+        val copy =
+            harness.setup.withRoot { root ->
+                seen = root
+                root.copyOf()
+            }
+        assertTrue(copy != null && copy.any { it != 0.toByte() })
+        assertTrue(seen!!.all { it == 0.toByte() })
+        assertNull(harness().setup.withRoot { it })
+    }
+
+    @Test
     fun aShortOrListedPassphraseDoesNotReachTheKdf() {
         val harness = harness()
         assertEquals(RefuseReason.LENGTH, refused(harness.setup.acceptNew("short-pass", true)))

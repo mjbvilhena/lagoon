@@ -49,6 +49,29 @@ class VaultKeySetup(
         return VaultPhase.READY
     }
 
+    /**
+     * Hands the unwrapped root to [block], then wipes that array.
+     * Copy any bytes still needed before [block] returns. A missing key returns null.
+     */
+    fun <T> withRoot(block: (ByteArray) -> T): T? {
+        val record = store.read() ?: return null
+        if (!record.header.withinBounds()) {
+            return null
+        }
+        if (!wrapper.present()) {
+            return null
+        }
+        val root = wrapper.unwrap(record.wrap) ?: return null
+        try {
+            if (!check.opens(root, record.verifier, record.header.encode())) {
+                return null
+            }
+            return block(root)
+        } finally {
+            root.wipe()
+        }
+    }
+
     fun showHardwareWarning(): Boolean {
         if (phase() != VaultPhase.READY) {
             return false
