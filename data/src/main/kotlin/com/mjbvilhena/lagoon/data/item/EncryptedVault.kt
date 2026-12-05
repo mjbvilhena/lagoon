@@ -56,7 +56,7 @@ fun openEncryptedVault(
                     .addCallback(EmptyVaultGeneration)
                     .allowMainThreadQueries()
                     .build()
-            database.openHelper.writableDatabase
+            database.prepareSearch()
             database
         } catch (error: RuntimeException) {
             if (mentionsRawKey(error)) {

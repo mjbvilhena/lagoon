@@ -11,6 +11,8 @@ import com.mjbvilhena.lagoon.domain.item.detailContent
 import com.mjbvilhena.lagoon.domain.item.editItem
 import com.mjbvilhena.lagoon.domain.item.homeItems
 import com.mjbvilhena.lagoon.domain.item.moveToTrash
+import com.mjbvilhena.lagoon.domain.search.SearchPresentation
+import com.mjbvilhena.lagoon.domain.search.presentSearch
 import com.mjbvilhena.lagoon.domain.share.NOTHING_SAVED
 import com.mjbvilhena.lagoon.domain.share.SAVED_TO_LAGOON
 import com.mjbvilhena.lagoon.domain.share.ShareDecision
@@ -64,6 +66,8 @@ internal class RoomVaultSession private constructor(
     }
 
     override fun home(): List<Item> = homeItems(store.all()).filter { it.id.value !in pendingDeletes }
+
+    override fun search(query: String): SearchPresentation = presentSearch(query, store)
 
     override fun detail(id: String): DetailContent? {
         val item = store.item(ItemId(id)) ?: return null

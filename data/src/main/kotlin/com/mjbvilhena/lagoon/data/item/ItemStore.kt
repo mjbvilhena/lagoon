@@ -1,5 +1,7 @@
 package com.mjbvilhena.lagoon.data.item
 
+import com.mjbvilhena.lagoon.data.search.IndexedFields
+import com.mjbvilhena.lagoon.data.search.ItemFts
 import com.mjbvilhena.lagoon.domain.item.AttachmentRef
 import com.mjbvilhena.lagoon.domain.item.Item
 import com.mjbvilhena.lagoon.domain.item.ItemId
@@ -9,10 +11,16 @@ import com.mjbvilhena.lagoon.domain.item.PersonalNote
 import com.mjbvilhena.lagoon.domain.item.Tombstone
 import com.mjbvilhena.lagoon.domain.item.decodeFired
 import com.mjbvilhena.lagoon.domain.item.encodeFired
+import com.mjbvilhena.lagoon.domain.search.MarkedText
+import com.mjbvilhena.lagoon.domain.search.SearchIndex
+import com.mjbvilhena.lagoon.domain.search.SearchMatch
+import com.mjbvilhena.lagoon.domain.search.SearchWeights
 
 class ItemStore(
     private val database: VaultDatabase,
-) {
+) : SearchIndex {
+    private val fts = ItemFts(database)
+
     fun save(item: Item) {
         val dao = database.items()
         database.runInTransaction {
@@ -29,8 +37,29 @@ class ItemStore(
             if (item.attachments.isNotEmpty()) {
                 dao.insertAttachments(item.attachments.map { it.toEntity(item.id.value) })
             }
+            fts.replace(item)
         }
     }
+
+    internal fun prepareSearch() {
+        if (!fts.ensureTables()) {
+            return
+        }
+        val indexed = fts.indexedIds()
+        all().filter { item -> item.id.value !in indexed }.forEach { item -> fts.replace(item) }
+    }
+
+    internal fun indexedFields(itemId: String): IndexedFields? = fts.indexedFields(itemId)
+
+    override fun match(
+        words: List<String>,
+        weights: SearchWeights,
+    ): List<SearchMatch> = fts.match(words, weights)
+
+    override fun marked(
+        itemId: String,
+        words: List<String>,
+    ): MarkedText = fts.marked(itemId, words)
 
     fun saveTombstone(tombstone: Tombstone) {
         database.items().insertTombstone(
@@ -58,6 +87,10 @@ class ItemStore(
     }
 
     fun usedIds(): Set<String> = database.items().usedIds().toSet()
+}
+
+internal fun VaultDatabase.prepareSearch() {
+    ItemStore(this).prepareSearch()
 }
 
 private fun Item.toEntity(): ItemEntity =
