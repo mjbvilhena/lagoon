@@ -141,7 +141,8 @@ internal class ItemFts(
                 "FROM $ITEM_FTS " +
                 "JOIN $ITEM_FTS_ID AS id ON id.fts_rowid = $ITEM_FTS.rowid " +
                 "JOIN item ON item.id = id.item_id " +
-                "WHERE $ITEM_FTS MATCH ?"
+                "WHERE $ITEM_FTS MATCH ? " +
+                "AND id.item_id NOT IN (SELECT itemId FROM pending_delete)"
         val db = database.openHelper.writableDatabase
         return try {
             val found = ArrayList<SearchMatch>()
