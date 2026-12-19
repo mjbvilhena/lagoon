@@ -14,6 +14,8 @@ import com.mjbvilhena.lagoon.domain.item.Item
 import com.mjbvilhena.lagoon.domain.item.ItemId
 import com.mjbvilhena.lagoon.domain.item.ItemType
 import com.mjbvilhena.lagoon.domain.item.PersonalNote
+import com.mjbvilhena.lagoon.domain.reminder.DEFAULT_REMINDER_TIME
+import com.mjbvilhena.lagoon.domain.reminder.ReminderTime
 import com.mjbvilhena.lagoon.domain.search.SearchPresentation
 import com.mjbvilhena.lagoon.domain.search.SearchRow
 import com.mjbvilhena.lagoon.domain.search.TextSpan
@@ -137,6 +139,28 @@ private class HighlightSession : VaultSession {
     override fun undoDelete(id: String) = Unit
 
     override fun confirmDelete(now: Long) = Unit
+
+    override fun setReminder(
+        id: String,
+        date: String,
+        picked: ReminderTime?,
+        now: Long,
+    ): Boolean = false
+
+    override fun clearReminder(
+        id: String,
+        now: Long,
+    ) = Unit
+
+    override fun reminderDefault(): ReminderTime = DEFAULT_REMINDER_TIME
+
+    override fun setReminderDefault(time: ReminderTime) = Unit
+
+    override fun notificationPermissionAsked(): Boolean = false
+
+    override fun markNotificationPermissionAsked() = Unit
+
+    override fun deliverReminder(itemId: String) = Unit
 
     override fun passphrasePhase(): VaultPhase = VaultPhase.READY
 
