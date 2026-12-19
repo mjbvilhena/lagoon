@@ -6,6 +6,13 @@ import com.mjbvilhena.lagoon.data.crypto.AssetCommonPasswords
 import com.mjbvilhena.lagoon.data.crypto.FileVaultKeyStore
 import com.mjbvilhena.lagoon.data.item.ItemStore
 import com.mjbvilhena.lagoon.data.item.openInMemoryVault
+import com.mjbvilhena.lagoon.domain.item.AttachmentRef
+import com.mjbvilhena.lagoon.domain.item.ItemIds
+import com.mjbvilhena.lagoon.domain.item.ItemType
+import com.mjbvilhena.lagoon.domain.item.LocalSchedule
+import com.mjbvilhena.lagoon.domain.item.PersonalNote
+import com.mjbvilhena.lagoon.domain.item.createItem
+import com.mjbvilhena.lagoon.domain.item.moveToTrash
 import com.mjbvilhena.lagoon.domain.vault.Clock
 import com.mjbvilhena.lagoon.domain.vault.DeriveOutcome
 import com.mjbvilhena.lagoon.domain.vault.KeyWrapper
@@ -54,6 +61,178 @@ class SensitiveTrashApplication : LagoonApplication() {
         )
         return RoomVaultSession(store, readyTestKeys())
     }
+}
+
+class BrowseOrderApplication : LagoonApplication() {
+    override fun newVault(): VaultSession {
+        val store = ItemStore(openInMemoryVault(this))
+        store.save(
+            createItem(
+                ids = ItemIds(store.usedIds()),
+                type = ItemType.NOTE,
+                title = "Created later, saved earlier",
+                body = "older save",
+                now = 2_000L,
+                draw = { "created-later" },
+            ).copy(createdAt = 8_000L, lastSavedAt = 2_000L, updatedAt = 2_000L),
+        )
+        store.save(
+            createItem(
+                ids = ItemIds(store.usedIds()),
+                type = ItemType.LINK,
+                title = "Saved later",
+                body = "newer save",
+                now = 5_000L,
+                draw = { "saved-later" },
+                sourceUrl = "https://example.com/later",
+                sourceDomain = "example.com",
+                sendingApp = "Messages",
+                reminder = LocalSchedule("2026-12-21", 9, 0),
+                foggyPreview = true,
+            ).copy(createdAt = 1_000L, lastSavedAt = 5_000L, updatedAt = 5_000L),
+        )
+        store.save(
+            moveToTrash(
+                createItem(
+                    ids = ItemIds(store.usedIds()),
+                    type = ItemType.NOTE,
+                    title = "Already in trash",
+                    body = "gone",
+                    now = 9_000L,
+                    draw = { "trashed" },
+                ),
+                endedAt = 9_500L,
+            ),
+        )
+        return RoomVaultSession(store, readyTestKeys())
+    }
+}
+
+class AllTrashApplication : LagoonApplication() {
+    override fun newVault(): VaultSession {
+        val store = ItemStore(openInMemoryVault(this))
+        val first =
+            createItem(
+                ids = ItemIds(store.usedIds()),
+                type = ItemType.NOTE,
+                title = "First trashed",
+                body = "one",
+                now = 1_000L,
+                draw = { "trash-one" },
+            )
+        val second =
+            createItem(
+                ids = ItemIds(store.usedIds()),
+                type = ItemType.NOTE,
+                title = "Second trashed",
+                body = "two",
+                now = 2_000L,
+                draw = { "trash-two" },
+            )
+        store.save(moveToTrash(first, endedAt = 3_000L))
+        store.save(moveToTrash(second, endedAt = 4_000L))
+        return RoomVaultSession(store, readyTestKeys())
+    }
+}
+
+class ReadItemApplication : LagoonApplication() {
+    override fun newVault(): VaultSession {
+        val store = ItemStore(openInMemoryVault(this))
+        store.save(
+            createItem(
+                ids = ItemIds(store.usedIds()),
+                type = ItemType.LINK,
+                title = "Harbour chart",
+                body = "Sunday boat leaves at 09:00.",
+                now = 5_000L,
+                draw = { "harbour" },
+                sourceUrl = "https://example.com/harbour",
+                notes = listOf(PersonalNote("n1", "2026-11-21", "Check the Sunday boat.")),
+                tags = listOf("travel"),
+                reminder = LocalSchedule("2026-12-21", 9, 0),
+                sourceDomain = "example.com",
+                sendingApp = "Messages",
+                ocrText = "ocr harbour words",
+                snapshotText = "snapshot harbour words",
+                attachments = listOf(AttachmentRef("a1", "chart.pdf"), AttachmentRef("a2", "photo.jpg")),
+                foggyPreview = true,
+            ),
+        )
+        store.save(
+            createItem(
+                ids = ItemIds(store.usedIds()),
+                type = ItemType.NOTE,
+                title = "Sparse note",
+                body = "Only a body.",
+                now = 4_000L,
+                draw = { "sparse" },
+            ),
+        )
+        return RoomVaultSession(store, readyTestKeys())
+    }
+}
+
+class SensitiveDetailApplication : LagoonApplication() {
+    override fun newVault(): VaultSession = sensitiveSession(unlocked = false)
+}
+
+class UnlockedSensitiveDetailApplication : LagoonApplication() {
+    override fun newVault(): VaultSession = sensitiveSession(unlocked = true)
+}
+
+class DatedNoteApplication : LagoonApplication() {
+    override fun newVault(): VaultSession {
+        val store = ItemStore(openInMemoryVault(this))
+        store.save(
+            createItem(
+                ids = ItemIds(store.usedIds()),
+                type = ItemType.NOTE,
+                title = "Ferry times",
+                body = "Sunday boat",
+                now = 1_000L,
+                draw = { "ferry" },
+                notes = listOf(PersonalNote("n1", "2026-11-21", "Check the Sunday boat.")),
+                tags = listOf("travel", "ferry"),
+            ),
+        )
+        store.save(
+            createItem(
+                ids = ItemIds(store.usedIds()),
+                type = ItemType.NOTE,
+                title = "Newer row",
+                body = "kept first",
+                now = 3_000L,
+                draw = { "newer" },
+            ),
+        )
+        return RoomVaultSession(store, readyTestKeys())
+    }
+}
+
+private fun LagoonApplication.sensitiveSession(unlocked: Boolean): VaultSession {
+    val store = ItemStore(openInMemoryVault(this))
+    store.save(
+        createItem(
+            ids = ItemIds(store.usedIds()),
+            type = ItemType.LINK,
+            title = "SecretTitleQQ",
+            body = "SecretBodyQQ",
+            now = 1_000L,
+            draw = { "secret-detail" },
+            sourceUrl = "https://secret.example/hidden",
+            notes = listOf(PersonalNote("n1", "2026-11-21", "SecretNoteQQ")),
+            tags = listOf("secrettag"),
+            sensitive = true,
+            sourceDomain = "secret.example",
+            sendingApp = "SecretAppQQ",
+            ocrText = "SecretOcrQQ",
+            snapshotText = "SecretSnapshotQQ",
+            attachments = listOf(AttachmentRef("a1", "SecretFileQQ.pdf")),
+            foggyPreview = true,
+            reminder = LocalSchedule("2026-12-21", 9, 0),
+        ),
+    )
+    return RoomVaultSession(store, readyTestKeys(), sensitiveUnlocked = unlocked)
 }
 
 class PassphraseVaultApplication : LagoonApplication() {

@@ -156,7 +156,7 @@ internal class RoomVaultSession private constructor(
 
     override fun detail(id: String): DetailContent? {
         val item = store.item(ItemId(id)) ?: return null
-        return detailContent(item, sensitiveUnlocked = false)
+        return detailContent(item, sensitiveUnlocked = sensitiveUnlocked())
     }
 
     override fun edit(
