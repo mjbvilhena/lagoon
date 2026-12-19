@@ -1,6 +1,7 @@
 package com.mjbvilhena.lagoon.ui
 
 import android.app.Activity
+import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -13,6 +14,8 @@ import java.time.ZoneId
 class ShareTargetActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        title = SHARE_TARGET_NAME
+        setTitle(SHARE_TARGET_NAME)
         val message =
             (application as VaultHost).vault.acceptShare(
                 shareInput(),
@@ -40,28 +43,67 @@ class ShareTargetActivity : Activity() {
 
     private fun shareInput(): ShareInput {
         val stream = streamUri()
+        val text = sharedText()
         return ShareInput(
             mimeType = intent.type,
-            text = intent.getStringExtra(Intent.EXTRA_TEXT),
+            text = text,
             subject = intent.getStringExtra(Intent.EXTRA_SUBJECT),
-            streamScheme = stream?.scheme,
-            streamAuthority = stream?.authority,
-            streamSizeBytes = stream?.let { streamSize(it) },
+            streamScheme = stream?.scheme ?: uriScheme(text),
+            streamAuthority = stream?.authority ?: uriAuthority(text),
+            streamSizeBytes = null,
             sendingApp = callingPackage ?: referrer?.host,
-            ownFileProviderAuthorities = setOf("$packageName.fileprovider"),
+            ownFileProviderAuthorities = ownFileProviderAuthorities(),
+            streamUri = stream?.toString(),
         )
     }
 
     @Suppress("DEPRECATION")
-    private fun streamUri(): Uri? = intent.getParcelableExtra(Intent.EXTRA_STREAM)
-
-    private fun streamSize(uri: Uri): Long? =
-        try {
-            contentResolver.openAssetFileDescriptor(uri, "r")?.use { descriptor ->
-                val length = descriptor.length
-                if (length >= 0) length else null
-            }
-        } catch (_: Exception) {
-            null
+    private fun streamUri(): Uri? {
+        intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)?.let { return it }
+        val clip = intent.clipData ?: return null
+        for (index in 0 until clip.itemCount) {
+            clip.getItemAt(index).uri?.let { return it }
         }
+        return null
+    }
+
+    private fun sharedText(): String? {
+        intent.getStringExtra(Intent.EXTRA_TEXT)?.let { return it }
+        val clip: ClipData = intent.clipData ?: return null
+        for (index in 0 until clip.itemCount) {
+            val value =
+                clip
+                    .getItemAt(index)
+                    .coerceToText(this)
+                    ?.toString()
+            if (!value.isNullOrBlank()) {
+                return value
+            }
+        }
+        return null
+    }
+
+    private fun ownFileProviderAuthorities(): Set<String> {
+        val appId = packageName
+        val base = appId.removeSuffix(".debug")
+        return setOf("$appId.fileprovider", "$base.fileprovider")
+    }
+}
+
+internal const val SHARE_TARGET_NAME = "Lagoon"
+
+private fun uriScheme(text: String?): String? {
+    val trimmed = text?.trim().orEmpty()
+    if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) {
+        return null
+    }
+    return runCatching { Uri.parse(trimmed).scheme }.getOrNull()
+}
+
+private fun uriAuthority(text: String?): String? {
+    val trimmed = text?.trim().orEmpty()
+    if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) {
+        return null
+    }
+    return runCatching { Uri.parse(trimmed).authority }.getOrNull()
 }

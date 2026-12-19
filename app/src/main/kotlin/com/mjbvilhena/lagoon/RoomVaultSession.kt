@@ -35,6 +35,7 @@ internal class RoomVaultSession private constructor(
     private val keys: VaultKeySetup,
     initial: ItemStore,
     private val clock: () -> Long,
+    private val inspectShare: (ShareInput) -> ShareInput,
 ) : VaultSession {
     private var store: ItemStore = initial
 
@@ -48,13 +49,15 @@ internal class RoomVaultSession private constructor(
         source: VaultStoreSource,
         keys: VaultKeySetup,
         clock: () -> Long = { System.currentTimeMillis() },
-    ) : this(source, keys, source.open(keys), clock)
+        inspectShare: (ShareInput) -> ShareInput = { it },
+    ) : this(source, keys, source.open(keys), clock, inspectShare)
 
     constructor(
         store: ItemStore,
         keys: VaultKeySetup,
         clock: () -> Long = { System.currentTimeMillis() },
-    ) : this(FixedVaultStore(store), keys, clock)
+        inspectShare: (ShareInput) -> ShareInput = { it },
+    ) : this(FixedVaultStore(store), keys, clock, inspectShare)
 
     private var heldShare: ShareInput? = null
     private var prepared = false
@@ -65,11 +68,12 @@ internal class RoomVaultSession private constructor(
         now: Long,
         today: String,
     ): String {
-        when (val decision = decide(input, now, today)) {
+        val inspected = inspectShare(input)
+        when (val decision = decide(inspected, now, today)) {
             is ShareDecision.Refuse -> return NOTHING_SAVED
             is ShareDecision.Store -> {
                 if (keys.phase() != VaultPhase.READY) {
-                    heldShare = input
+                    heldShare = inspected
                     return PASSPHRASE_REQUIRED
                 }
                 store.save(decision.item)
@@ -168,23 +172,7 @@ internal class RoomVaultSession private constructor(
         }
         store = source.replaceWithEncrypted(keys)
         store.finishPendingDeletes(clock())
-        val pending = heldShare
-        heldShare = null
-        if (pending == null) {
-            return PassphraseStep("", vaultReady = true)
-        }
-        val now = Instant.now().toEpochMilli()
-        val today =
-            Instant
-                .now()
-                .atZone(ZoneId.systemDefault())
-                .toLocalDate()
-                .toString()
-        val decision = decide(pending, now, today)
-        if (decision is ShareDecision.Store) {
-            store.save(decision.item)
-        }
-        return PassphraseStep(SAVED_TO_LAGOON, vaultReady = true)
+        return PassphraseStep(commitHeldShare() ?: "", vaultReady = true)
     }
 
     override fun unlockPassphrase(passphrase: String): PassphraseStep {
@@ -194,6 +182,10 @@ internal class RoomVaultSession private constructor(
         if (ready && !wasReady) {
             store = source.replaceWithEncrypted(keys)
             store.finishPendingDeletes(clock())
+            val saved = commitHeldShare()
+            if (saved != null) {
+                return PassphraseStep(saved, vaultReady = true)
+            }
         }
         return PassphraseStep(outcomeMessage(outcome), vaultReady = ready)
     }
@@ -218,5 +210,25 @@ internal class RoomVaultSession private constructor(
     ): ShareDecision {
         val ids = ItemIds(store.usedIds())
         return decideShare(input, ids, now, today) { UUID.randomUUID().toString() }
+    }
+
+    /** Writes a share that waited in memory. The share is not written before the key exists. */
+    private fun commitHeldShare(): String? {
+        val pending = heldShare ?: return null
+        heldShare = null
+        val now = Instant.now().toEpochMilli()
+        val today =
+            Instant
+                .now()
+                .atZone(ZoneId.systemDefault())
+                .toLocalDate()
+                .toString()
+        val decision = decide(inspectShare(pending), now, today)
+        return if (decision is ShareDecision.Store) {
+            store.save(decision.item)
+            SAVED_TO_LAGOON
+        } else {
+            NOTHING_SAVED
+        }
     }
 }

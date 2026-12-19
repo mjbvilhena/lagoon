@@ -106,6 +106,24 @@ class PassphraseScreenTest {
 
     @Test
     @Config(sdk = [28], application = PassphraseVaultApplication::class)
+    fun aShareWhileTheKeyIsGoneWaitsInMemoryAndSavesAfterUnlock() {
+        val setup = Robolectric.buildActivity(PassphraseActivity::class.java).setup().get()
+        type(setup, "vault-fixture-phrase")
+        click(setup, "Accept")
+        header().parentFile?.resolve("wrap.bin")?.delete()
+        val share = launchShare("A locked share stays off disk.")
+        val unlock = nextPassphrase(share)
+        assertFalse(filesContain("A locked share stays off disk."))
+        type(unlock, "vault-fixture-phrase")
+        click(unlock, "Accept")
+        assertTrue(texts(unlock).contains("Saved to Lagoon"))
+        assertFalse(filesContain("A locked share stays off disk."))
+        val app = ApplicationProvider.getApplicationContext<PassphraseVaultApplication>()
+        assertTrue(app.vault.home().any { it.body == "A locked share stays off disk." })
+    }
+
+    @Test
+    @Config(sdk = [28], application = PassphraseVaultApplication::class)
     fun aWrongPassphraseChangesNothingAndTheForgottenOfferWritesNothing() {
         val setup = Robolectric.buildActivity(PassphraseActivity::class.java).setup().get()
         type(setup, "vault-fixture-phrase")
