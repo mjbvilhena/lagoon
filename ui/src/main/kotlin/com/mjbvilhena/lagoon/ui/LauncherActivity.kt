@@ -91,8 +91,7 @@ class LauncherActivity : Activity() {
     }
 
     private fun openFromIntent(intent: Intent) {
-        val repeatId = intent.getStringExtra(REPEAT_ITEM_ID)
-        if (!repeatId.isNullOrEmpty() && vault().repeatSnackbarOpen()) {
+        if (vault().repeatSnackbarOpen()) {
             repeatSnackbar = true
             handler.removeCallbacks(closeRepeat)
             handler.postDelayed(closeRepeat, 8_000L)

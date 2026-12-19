@@ -47,7 +47,6 @@ class ShareTargetActivity : Activity() {
             is ShareOutcome.Updated -> {
                 startActivity(
                     Intent(this, LauncherActivity::class.java)
-                        .putExtra(REPEAT_ITEM_ID, outcome.itemId)
                         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 )
                 finish()
@@ -196,8 +195,6 @@ class ShareTargetActivity : Activity() {
 }
 
 internal const val SHARE_TARGET_NAME = "Lagoon"
-
-internal const val REPEAT_ITEM_ID = "repeatItemId"
 
 internal const val DISMISS_PICKER = "dismiss"
 

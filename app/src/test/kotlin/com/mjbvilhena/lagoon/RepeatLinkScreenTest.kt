@@ -46,7 +46,7 @@ class RepeatLinkScreenTest {
         assertEquals(listOf("travel"), updated.tags)
         assertEquals(first.createdAt, updated.createdAt)
         assertEquals(maxOf(first.lastSavedAt, 5_000L), updated.lastSavedAt)
-        val home = launchRepeat(updated.id.value)
+        val home = launchRepeat()
         val shown = texts(home)
         assertTrue(shown.contains(SAVED_BEFORE))
         assertTrue(shown.contains("Undo"))
@@ -287,9 +287,8 @@ class RepeatLinkScreenTest {
 
     private fun vault(): VaultSession = ApplicationProvider.getApplicationContext<ReadyVaultApplication>().vault
 
-    private fun launchRepeat(itemId: String): LauncherActivity {
+    private fun launchRepeat(): LauncherActivity {
         val intent = Intent(ApplicationProvider.getApplicationContext(), LauncherActivity::class.java)
-        intent.putExtra("repeatItemId", itemId)
         return Robolectric.buildActivity(LauncherActivity::class.java, intent).setup().get()
     }
 
