@@ -68,6 +68,7 @@ class LauncherActivity : Activity() {
             finish()
             return
         }
+        vault().refreshReminders()
         openFromIntent(intent)
     }
 

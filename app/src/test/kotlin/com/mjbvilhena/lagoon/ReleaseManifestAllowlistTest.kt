@@ -160,9 +160,16 @@ class ReleaseManifestAllowlistTest {
         assertTrue(alarms.contains("setAndAllowWhileIdle"))
         val dump = dumpManifest(apkIn(requiredProperty("releaseApkDir")))
         assertTrue(dump.contains("com.mjbvilhena.lagoon.data.reminder.ReminderReceiver"))
+        assertTrue(dump.contains("com.mjbvilhena.lagoon.data.reminder.ReminderRescheduleReceiver"))
+        assertTrue(dump.contains("android.intent.action.BOOT_COMPLETED"))
+        assertTrue(dump.contains("android.permission.RECEIVE_BOOT_COMPLETED"))
         assertFalse(
             "exact-alarm permission must stay absent\n$dump",
             dump.contains("SCHEDULE_EXACT_ALARM") || dump.contains("USE_EXACT_ALARM"),
+        )
+        val exported = exportedComponents(dump)
+        assertFalse(
+            exported.any { it.name.endsWith("ReminderReceiver") || it.name.endsWith("ReminderRescheduleReceiver") },
         )
     }
 

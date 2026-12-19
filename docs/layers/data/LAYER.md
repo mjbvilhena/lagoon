@@ -66,6 +66,8 @@ Status-only update. Share intake bytes are read in `data.capture`. A `file` URI 
 
 Status-only update. Reminder alarms are scheduled in `data.reminder` with `setAndAllowWhileIdle`. The item reminder stays on the vault row. The Settings default time is a phone preference. Room schema version stays 3. US-55 reschedule triggers are not in this increment. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
 
+Status-only update. US-55 reschedule runs on boot, clock change, time-zone change, app update, and app start. The boot receiver stays not exported. `TIME_SET` is registered at runtime. Fired occurrences stay on the item row. This install's check-in is a phone preference, written only after the vault key exists. Room schema version stays 3. Drive sync of other installs' check-ins is not in this increment. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
+
 Status-only update. Room schema version stays 3. Trash fields, the tombstone table, and fired occurrences were already on that schema. Restore clears trash and leaves the FTS5 row. After 30 × 24 hours the tombstone is written and the item row and FTS5 row are removed. Drive sync is not in this increment. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
 
 ## Forbidden dependencies

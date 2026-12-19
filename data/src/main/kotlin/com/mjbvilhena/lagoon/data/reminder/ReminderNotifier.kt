@@ -21,6 +21,11 @@ class ReminderNotifier(
         manager.notify(item.id.value.hashCode(), notification(item))
     }
 
+    fun cancel(itemId: String) {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.cancel(itemId.hashCode())
+    }
+
     fun notification(item: Item): Notification {
         val tap =
             PendingIntent.getActivity(

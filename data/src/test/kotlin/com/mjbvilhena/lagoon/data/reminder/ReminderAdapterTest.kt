@@ -44,6 +44,15 @@ class ReminderAdapterTest {
         assertEquals(AlarmManager.RTC_WAKEUP, scheduled.single().type)
         alarms.cancel("ferry")
         assertTrue(shadowOf(manager).scheduledAlarms.isEmpty())
+        val pending = shadowOf(manager).scheduledAlarms
+        assertTrue(pending.isEmpty())
+        val source =
+            listOf(
+                java.io.File("src/main/kotlin/com/mjbvilhena/lagoon/data/reminder/ReminderAlarms.kt"),
+                java.io.File("data/src/main/kotlin/com/mjbvilhena/lagoon/data/reminder/ReminderAlarms.kt"),
+            ).first { it.isFile }.readText()
+        assertTrue(source.contains("Intent(context, ReminderReceiver::class.java)"))
+        assertFalse(source.contains("Intent()"))
     }
 
     @Test
