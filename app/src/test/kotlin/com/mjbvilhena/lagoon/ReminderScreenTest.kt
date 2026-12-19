@@ -192,17 +192,38 @@ class ReminderScreenTest {
                 reminderSettings = MemoryReminderSettings(),
                 notifier = ReminderNotifier(context),
             )
+        val manager = context.getSystemService(NotificationManager::class.java)
+        manager.cancelAll()
         session.setReminder("lock", "2026-12-21", null, 2_000L)
         session.deliverReminder("lock")
-        val posted = shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.single()
+        val posted = shadowOf(manager).allNotifications.single()
         assertEquals(LAGOON_REMINDER, posted.extras.getString(Notification.EXTRA_TITLE))
         assertEquals(LAGOON_REMINDER, posted.extras.getString(Notification.EXTRA_TEXT))
         assertEquals(Notification.VISIBILITY_PRIVATE, posted.visibility)
         assertEquals(LAGOON_REMINDER, posted.publicVersion.extras.getString(Notification.EXTRA_TITLE))
-        assertFalse(posted.extras.toString().contains("Locker"))
+        assertEquals(LAGOON_REMINDER, posted.publicVersion.extras.getString(Notification.EXTRA_TEXT))
+        assertFalse(
+            posted.extras
+                .getString(Notification.EXTRA_TITLE)
+                .orEmpty()
+                .contains("Locker"),
+        )
+        assertFalse(
+            posted.extras
+                .getString(Notification.EXTRA_TEXT)
+                .orEmpty()
+                .contains("19"),
+        )
         assertFalse(
             posted.publicVersion.extras
-                .toString()
+                .getString(Notification.EXTRA_TITLE)
+                .orEmpty()
+                .contains("Locker"),
+        )
+        assertFalse(
+            posted.publicVersion.extras
+                .getString(Notification.EXTRA_TEXT)
+                .orEmpty()
                 .contains("19"),
         )
     }

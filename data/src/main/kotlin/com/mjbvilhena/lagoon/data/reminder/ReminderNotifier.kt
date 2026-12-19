@@ -22,10 +22,16 @@ class ReminderNotifier(
 
     fun notification(item: Item): Notification {
         val launch =
-            context.packageManager.getLaunchIntentForPackage(context.packageName)
-                ?: Intent()
-        launch.putExtra(REMINDER_ITEM_ID, item.id.value)
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            Intent().apply {
+                setClassName(context.packageName, "com.mjbvilhena.lagoon.ui.LauncherActivity")
+                setPackage(context.packageName)
+                putExtra(REMINDER_ITEM_ID, item.id.value)
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
+                )
+            }
         val tap =
             PendingIntent.getActivity(
                 context,

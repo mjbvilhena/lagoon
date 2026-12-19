@@ -34,6 +34,7 @@ class AndroidReminderAlarms(
     private fun pending(itemId: String): PendingIntent {
         val intent =
             Intent(context, ReminderReceiver::class.java).apply {
+                setPackage(context.packageName)
                 putExtra(REMINDER_ITEM_ID, itemId)
             }
         return PendingIntent.getBroadcast(
