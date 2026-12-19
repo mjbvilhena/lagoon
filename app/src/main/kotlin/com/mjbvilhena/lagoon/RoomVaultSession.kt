@@ -1,15 +1,29 @@
 package com.mjbvilhena.lagoon
 
 import com.mjbvilhena.lagoon.data.item.ItemStore
+import com.mjbvilhena.lagoon.data.reminder.MemoryReminderSettings
+import com.mjbvilhena.lagoon.data.reminder.NoOpReminderAlarms
+import com.mjbvilhena.lagoon.data.reminder.ReminderNotifier
 import com.mjbvilhena.lagoon.domain.item.DetailContent
 import com.mjbvilhena.lagoon.domain.item.EditResult
 import com.mjbvilhena.lagoon.domain.item.Item
 import com.mjbvilhena.lagoon.domain.item.ItemId
 import com.mjbvilhena.lagoon.domain.item.ItemIds
 import com.mjbvilhena.lagoon.domain.item.PersonalNote
+import com.mjbvilhena.lagoon.domain.item.applySystemWrite
 import com.mjbvilhena.lagoon.domain.item.detailContent
 import com.mjbvilhena.lagoon.domain.item.editItem
 import com.mjbvilhena.lagoon.domain.item.homeItems
+import com.mjbvilhena.lagoon.domain.reminder.ReminderAlarms
+import com.mjbvilhena.lagoon.domain.reminder.ReminderSettings
+import com.mjbvilhena.lagoon.domain.reminder.ReminderTime
+import com.mjbvilhena.lagoon.domain.reminder.applyReminder
+import com.mjbvilhena.lagoon.domain.reminder.clearReminder
+import com.mjbvilhena.lagoon.domain.reminder.occurrenceKey
+import com.mjbvilhena.lagoon.domain.reminder.reminderInstant
+import com.mjbvilhena.lagoon.domain.reminder.reminderSchedule
+import com.mjbvilhena.lagoon.domain.reminder.resolveReminderTime
+import com.mjbvilhena.lagoon.domain.reminder.shouldPostReminder
 import com.mjbvilhena.lagoon.domain.search.SearchPresentation
 import com.mjbvilhena.lagoon.domain.search.presentSearch
 import com.mjbvilhena.lagoon.domain.share.NOTHING_SAVED
@@ -36,12 +50,17 @@ internal class RoomVaultSession private constructor(
     initial: ItemStore,
     private val clock: () -> Long,
     private val inspectShare: (ShareInput) -> ShareInput,
+    private val alarms: ReminderAlarms,
+    private val reminderSettings: ReminderSettings,
+    private val notifier: ReminderNotifier?,
+    private val zone: () -> ZoneId,
 ) : VaultSession {
     private var store: ItemStore = initial
 
     init {
         if (keys.phase() == VaultPhase.READY) {
             store.finishPendingDeletes(clock())
+            cancelAlarmsForHiddenItems()
         }
     }
 
@@ -50,14 +69,31 @@ internal class RoomVaultSession private constructor(
         keys: VaultKeySetup,
         clock: () -> Long = { System.currentTimeMillis() },
         inspectShare: (ShareInput) -> ShareInput = { it },
-    ) : this(source, keys, source.open(keys), clock, inspectShare)
+        alarms: ReminderAlarms = NoOpReminderAlarms,
+        reminderSettings: ReminderSettings = MemoryReminderSettings(),
+        notifier: ReminderNotifier? = null,
+        zone: () -> ZoneId = { ZoneId.systemDefault() },
+    ) : this(source, keys, source.open(keys), clock, inspectShare, alarms, reminderSettings, notifier, zone)
 
     constructor(
         store: ItemStore,
         keys: VaultKeySetup,
         clock: () -> Long = { System.currentTimeMillis() },
         inspectShare: (ShareInput) -> ShareInput = { it },
-    ) : this(FixedVaultStore(store), keys, clock, inspectShare)
+        alarms: ReminderAlarms = NoOpReminderAlarms,
+        reminderSettings: ReminderSettings = MemoryReminderSettings(),
+        notifier: ReminderNotifier? = null,
+        zone: () -> ZoneId = { ZoneId.systemDefault() },
+    ) : this(
+        FixedVaultStore(store),
+        keys,
+        clock,
+        inspectShare,
+        alarms,
+        reminderSettings,
+        notifier,
+        zone,
+    )
 
     private var heldShare: ShareInput? = null
     private var prepared = false
@@ -129,10 +165,12 @@ internal class RoomVaultSession private constructor(
             return
         }
         store.storePendingDelete(ItemId(id), confirmationEndedAt = null)
+        alarms.cancel(id)
     }
 
     override fun undoDelete(id: String) {
         store.clearPendingDelete(ItemId(id))
+        store.item(ItemId(id))?.let { scheduleIfNeeded(it) }
     }
 
     override fun confirmDelete(now: Long) {
@@ -142,6 +180,63 @@ internal class RoomVaultSession private constructor(
             }
         }
         store.finishPendingDeletes(now)
+        cancelAlarmsForHiddenItems()
+    }
+
+    override fun setReminder(
+        id: String,
+        date: String,
+        picked: ReminderTime?,
+        now: Long,
+    ): Boolean {
+        val item = store.item(ItemId(id)) ?: return false
+        val time = resolveReminderTime(picked, reminderSettings.defaultTime())
+        val schedule =
+            try {
+                reminderSchedule(date, time)
+            } catch (_: IllegalArgumentException) {
+                return false
+            }
+        val saved = applyReminder(item, schedule, now)
+        store.save(saved)
+        scheduleIfNeeded(saved)
+        return true
+    }
+
+    override fun clearReminder(
+        id: String,
+        now: Long,
+    ) {
+        val item = store.item(ItemId(id)) ?: return
+        store.save(clearReminder(item, now))
+        alarms.cancel(id)
+    }
+
+    override fun reminderDefault(): ReminderTime = reminderSettings.defaultTime()
+
+    override fun setReminderDefault(time: ReminderTime) {
+        reminderSettings.setDefaultTime(time)
+    }
+
+    override fun notificationPermissionAsked(): Boolean = reminderSettings.permissionAsked()
+
+    override fun markNotificationPermissionAsked() {
+        reminderSettings.markPermissionAsked()
+    }
+
+    override fun deliverReminder(itemId: String) {
+        val item = store.item(ItemId(itemId)) ?: return
+        val pending = store.pendingDeletes().any { it.itemId.value == itemId }
+        if (!shouldPostReminder(item, pending)) {
+            return
+        }
+        val reminder = item.reminder ?: return
+        notifier?.post(item)
+        val marked =
+            applySystemWrite(item, clock()) { current ->
+                current.copy(firedOccurrences = current.firedOccurrences + occurrenceKey(reminder))
+            }
+        store.save(marked)
     }
 
     override fun passphrasePhase(): VaultPhase = keys.phase()
@@ -172,6 +267,7 @@ internal class RoomVaultSession private constructor(
         }
         store = source.replaceWithEncrypted(keys)
         store.finishPendingDeletes(clock())
+        cancelAlarmsForHiddenItems()
         return PassphraseStep(commitHeldShare() ?: "", vaultReady = true)
     }
 
@@ -182,6 +278,7 @@ internal class RoomVaultSession private constructor(
         if (ready && !wasReady) {
             store = source.replaceWithEncrypted(keys)
             store.finishPendingDeletes(clock())
+            cancelAlarmsForHiddenItems()
             val saved = commitHeldShare()
             if (saved != null) {
                 return PassphraseStep(saved, vaultReady = true)
@@ -201,6 +298,28 @@ internal class RoomVaultSession private constructor(
     override fun newEmptyVault(): String {
         keys.newEmptyVault()
         return FORGOTTEN_SENTENCE
+    }
+
+    private fun scheduleIfNeeded(item: Item) {
+        val reminder = item.reminder
+        if (reminder == null || item.inTrash) {
+            alarms.cancel(item.id.value)
+            return
+        }
+        if (occurrenceKey(reminder) in item.firedOccurrences) {
+            alarms.cancel(item.id.value)
+            return
+        }
+        alarms.schedule(item.id.value, reminderInstant(reminder, zone()))
+    }
+
+    private fun cancelAlarmsForHiddenItems() {
+        val pending = store.pendingDeletes().map { it.itemId.value }.toSet()
+        store.all().forEach { item ->
+            if (item.inTrash || item.id.value in pending || item.reminder == null) {
+                alarms.cancel(item.id.value)
+            }
+        }
     }
 
     private fun decide(

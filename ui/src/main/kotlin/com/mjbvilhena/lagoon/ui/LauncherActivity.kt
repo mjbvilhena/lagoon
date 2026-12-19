@@ -1,8 +1,11 @@
 package com.mjbvilhena.lagoon.ui
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -28,6 +31,7 @@ import com.mjbvilhena.lagoon.domain.item.PersonalNote
 import com.mjbvilhena.lagoon.domain.item.TITLE_REQUIRED
 import com.mjbvilhena.lagoon.domain.item.UNDO
 import com.mjbvilhena.lagoon.domain.item.addNote
+import com.mjbvilhena.lagoon.domain.reminder.parseReminderTime
 import com.mjbvilhena.lagoon.domain.search.NOTHING_MATCHED
 import com.mjbvilhena.lagoon.domain.search.SearchPresentation
 import com.mjbvilhena.lagoon.domain.search.SearchRow
@@ -60,7 +64,24 @@ class LauncherActivity : Activity() {
             finish()
             return
         }
-        showHome()
+        openFromIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (vault().passphrasePhase() == VaultPhase.READY) {
+            openFromIntent(intent)
+        }
+    }
+
+    private fun openFromIntent(intent: Intent) {
+        val openId = intent.getStringExtra(OPEN_ITEM_ID)
+        if (openId.isNullOrEmpty()) {
+            showHome()
+        } else {
+            showDetail(openId)
+        }
     }
 
     override fun onStop() {
@@ -170,7 +191,9 @@ class LauncherActivity : Activity() {
                 column.addView(selectable(text))
             }
             content.snapshotText?.let { column.addView(label(it)) }
-            content.reminder?.let { column.addView(label("Reminder")) }
+            content.reminder?.let { reminder ->
+                column.addView(label("Reminder ${reminder.date} ${"%02d:%02d".format(reminder.hour, reminder.minute)}"))
+            }
             content.expiry?.let { column.addView(label("Expiry")) }
             if (content.foggyPreview) {
                 column.addView(
@@ -195,11 +218,26 @@ class LauncherActivity : Activity() {
         val noteFields = item.notes.map { note -> note to field(note.text) }
         val added = field("")
         val tags = field(item.tags.joinToString(", "))
+        val reminderDate = namedField(item.reminder?.date.orEmpty(), "Reminder date")
+        val reminderTime =
+            namedField(
+                item.reminder?.let { "%02d:%02d".format(it.hour, it.minute) }.orEmpty(),
+                "Reminder time",
+            )
         column.addView(title)
         column.addView(body)
         noteFields.forEach { (_, field) -> column.addView(field) }
         column.addView(added)
         column.addView(tags)
+        column.addView(label("Reminder or expiry"))
+        column.addView(reminderDate)
+        column.addView(reminderTime)
+        column.addView(
+            action("Clear reminder") {
+                vault().clearReminder(id, Instant.now().toEpochMilli())
+                showDetail(id)
+            },
+        )
         val error = label("")
         column.addView(error)
         column.addView(
@@ -225,7 +263,20 @@ class LauncherActivity : Activity() {
                         Instant.now().toEpochMilli(),
                     )
                 ) {
-                    is EditResult.Saved -> showDetail(id)
+                    is EditResult.Saved -> {
+                        val date = reminderDate.text.toString().trim()
+                        val now = Instant.now().toEpochMilli()
+                        if (date.isEmpty()) {
+                            if (item.reminder != null) {
+                                vault().clearReminder(id, now)
+                            }
+                        } else {
+                            val picked = parseReminderTime(reminderTime.text.toString())
+                            vault().setReminder(id, date, picked, now)
+                            askNotificationPermissionOnFirstReminder()
+                        }
+                        showDetail(id)
+                    }
                     EditResult.TitleRequired -> {
                         error.text = TITLE_REQUIRED
                         error.contentDescription = TITLE_REQUIRED
@@ -234,6 +285,20 @@ class LauncherActivity : Activity() {
             },
         )
         setContentView(scroll(column))
+    }
+
+    private fun askNotificationPermissionOnFirstReminder() {
+        if (Build.VERSION.SDK_INT < 33) {
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+            return
+        }
+        if (vault().notificationPermissionAsked()) {
+            return
+        }
+        vault().markNotificationPermissionAsked()
+        requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), NOTIFICATION_REQUEST)
     }
 
     private fun delete(id: String) {
@@ -325,6 +390,16 @@ class LauncherActivity : Activity() {
     private fun selectable(text: String): TextView = label(text).apply { setTextIsSelectable(true) }
 
     private fun field(value: String): EditText = EditText(this).apply { setText(value) }
+
+    private fun namedField(
+        value: String,
+        name: String,
+    ): EditText =
+        EditText(this).apply {
+            setText(value)
+            hint = name
+            contentDescription = name
+        }
 
     private fun searchField(
         value: String,
@@ -423,5 +498,7 @@ class LauncherActivity : Activity() {
     private companion object {
         const val SEARCH = "Search"
         const val HOME = "Home"
+        const val OPEN_ITEM_ID = "itemId"
+        const val NOTIFICATION_REQUEST = 34
     }
 }

@@ -67,6 +67,7 @@ If a dependency is missing from this table, treat it as **disallowed** until a h
 - No passphrase or token in logs.
 - Share intake holds a pre-key share in memory only, by calling the domain command that US-35 describes. It does not create a file.
 - Status-only update. The share target name is Lagoon. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
+- Status-only update. Edit can set or clear a reminder. Settings shows the reminder default time and whether notifications are on. The first reminder on API 33 asks for `POST_NOTIFICATIONS`. Launch does not. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
 
 ## Change control
 

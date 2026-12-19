@@ -119,17 +119,51 @@ class ReleaseManifestAllowlistTest {
     @Test
     fun launchSourcesDoNotRequestPostNotifications() {
         val root = File(requiredProperty("repoRoot"))
-        val sources =
-            listOf(File(root, "ui/src/main"), File(root, "app/src/main"))
-                .flatMap { dir ->
-                    dir.walkTopDown().filter { it.extension == "kt" }.toList()
-                }
-        sources.forEach { file ->
+        val launchFiles =
+            listOf(
+                File(root, "ui/src/main/kotlin/com/mjbvilhena/lagoon/ui/PassphraseActivity.kt"),
+                File(root, "ui/src/main/kotlin/com/mjbvilhena/lagoon/ui/ShareTargetActivity.kt"),
+                File(root, "ui/src/main/kotlin/com/mjbvilhena/lagoon/ui/SettingsActivity.kt"),
+                File(root, "app/src/main/kotlin/com/mjbvilhena/lagoon/LagoonApplication.kt"),
+            )
+        launchFiles.forEach { file ->
             val text = file.readText()
             assertFalse(file.path, text.contains("requestPermissions"))
             assertFalse(file.path, text.contains("RequestPermission"))
             assertFalse(file.path, text.contains("POST_NOTIFICATIONS"))
         }
+        val launcher =
+            File(root, "ui/src/main/kotlin/com/mjbvilhena/lagoon/ui/LauncherActivity.kt").readText()
+        val onCreate = launcher.substringAfter("override fun onCreate").substringBefore("override fun onStop")
+        assertFalse(onCreate.contains("requestPermissions"))
+        assertFalse(onCreate.contains("POST_NOTIFICATIONS"))
+        assertTrue(launcher.contains("askNotificationPermissionOnFirstReminder"))
+        assertTrue(launcher.contains("POST_NOTIFICATIONS"))
+    }
+
+    @Test
+    fun reminderAlarmsStayInexactAndTheReceiverIsNotExported() {
+        val root = File(requiredProperty("repoRoot"))
+        val sources =
+            listOf(File(root, "data/src/main"), File(root, "app/src/main"), File(root, "ui/src/main"))
+                .flatMap { dir -> dir.walkTopDown().filter { it.extension == "kt" }.toList() }
+        sources.forEach { file ->
+            val text = file.readText()
+            assertFalse(file.path, text.contains(".setExact"))
+            assertFalse(file.path, text.contains("setExactAndAllowWhileIdle"))
+            assertFalse(file.path, text.contains("SCHEDULE_EXACT_ALARM"))
+            assertFalse(file.path, text.contains("USE_EXACT_ALARM"))
+        }
+        val alarms =
+            File(root, "data/src/main/kotlin/com/mjbvilhena/lagoon/data/reminder/ReminderAlarms.kt")
+                .readText()
+        assertTrue(alarms.contains("setAndAllowWhileIdle"))
+        val dump = dumpManifest(apkIn(requiredProperty("releaseApkDir")))
+        assertTrue(dump.contains("com.mjbvilhena.lagoon.data.reminder.ReminderReceiver"))
+        assertFalse(
+            "exact-alarm permission must stay absent\n$dump",
+            dump.contains("SCHEDULE_EXACT_ALARM") || dump.contains("USE_EXACT_ALARM"),
+        )
     }
 
     @Test

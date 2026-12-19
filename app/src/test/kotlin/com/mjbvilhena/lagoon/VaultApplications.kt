@@ -68,7 +68,20 @@ private fun session(
     }
     // Screen tests keep this in-memory store. The product opener is SwitchingVaultStore.
     val intake = ShareIntake(app)
-    return RoomVaultSession(ItemStore(openInMemoryVault(app)), keys, inspectShare = intake::resolve)
+    return RoomVaultSession(
+        ItemStore(openInMemoryVault(app)),
+        keys,
+        inspectShare = intake::resolve,
+        alarms =
+            com.mjbvilhena.lagoon.data.reminder
+                .AndroidReminderAlarms(app),
+        reminderSettings =
+            com.mjbvilhena.lagoon.data.reminder
+                .SharedReminderSettings(app),
+        notifier =
+            com.mjbvilhena.lagoon.data.reminder
+                .ReminderNotifier(app),
+    )
 }
 
 internal fun readyTestKeys(): VaultKeySetup {

@@ -4,6 +4,7 @@ import com.mjbvilhena.lagoon.domain.item.DetailContent
 import com.mjbvilhena.lagoon.domain.item.EditResult
 import com.mjbvilhena.lagoon.domain.item.Item
 import com.mjbvilhena.lagoon.domain.item.PersonalNote
+import com.mjbvilhena.lagoon.domain.reminder.ReminderTime
 import com.mjbvilhena.lagoon.domain.search.SearchPresentation
 import com.mjbvilhena.lagoon.domain.share.ShareInput
 import com.mjbvilhena.lagoon.domain.vault.VaultPhase
@@ -41,6 +42,28 @@ interface VaultSession {
     fun undoDelete(id: String)
 
     fun confirmDelete(now: Long)
+
+    fun setReminder(
+        id: String,
+        date: String,
+        picked: ReminderTime?,
+        now: Long,
+    ): Boolean
+
+    fun clearReminder(
+        id: String,
+        now: Long,
+    )
+
+    fun reminderDefault(): ReminderTime
+
+    fun setReminderDefault(time: ReminderTime)
+
+    fun notificationPermissionAsked(): Boolean
+
+    fun markNotificationPermissionAsked()
+
+    fun deliverReminder(itemId: String)
 
     fun passphrasePhase(): VaultPhase
 

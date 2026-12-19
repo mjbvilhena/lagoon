@@ -64,6 +64,8 @@ Status-only update. Search does not return an item that has a `pending_delete` r
 
 Status-only update. Share intake bytes are read in `data.capture`. A `file` URI and Lagoon's own FileProvider URI are refused without opening the stream. One image larger than 20 MiB is refused after the content stream is counted. Nothing from that read is written to disk. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
 
+Status-only update. Reminder alarms are scheduled in `data.reminder` with `setAndAllowWhileIdle`. The item reminder stays on the vault row. The Settings default time is a phone preference. Room schema version stays 3. US-55 reschedule triggers are not in this increment. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
+
 ## Forbidden dependencies
 
 - NEVER import Compose or `com.mjbvilhena.lagoon.ui`.
