@@ -163,6 +163,10 @@ class LauncherActivity : Activity() {
         }
         screen = Screen.Detail
         itemId = id
+        val item = vault().item(id)
+        if (item == null || item.inTrash) {
+            return showHome()
+        }
         val content = vault().detail(id) ?: return showHome()
         val column = column()
         if (content.shown) {

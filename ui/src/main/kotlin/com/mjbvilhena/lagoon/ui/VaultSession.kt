@@ -43,6 +43,17 @@ interface VaultSession {
 
     fun confirmDelete(now: Long)
 
+    fun trash(now: Long): List<Item>
+
+    fun restore(
+        id: String,
+        now: Long,
+    ): Boolean
+
+    fun expireTrash(now: Long)
+
+    fun sensitiveUnlocked(): Boolean
+
     fun setReminder(
         id: String,
         date: String,

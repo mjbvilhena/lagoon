@@ -14,6 +14,10 @@ import com.mjbvilhena.lagoon.domain.item.decodeFired
 import com.mjbvilhena.lagoon.domain.item.encodeFired
 import com.mjbvilhena.lagoon.domain.item.moveToTrash
 import com.mjbvilhena.lagoon.domain.item.pendingTrashInstant
+import com.mjbvilhena.lagoon.domain.item.restoreFromTrash
+import com.mjbvilhena.lagoon.domain.item.tombstoneFor
+import com.mjbvilhena.lagoon.domain.item.trashHasEnded
+import com.mjbvilhena.lagoon.domain.item.trashItems
 import com.mjbvilhena.lagoon.domain.search.MarkedText
 import com.mjbvilhena.lagoon.domain.search.SearchIndex
 import com.mjbvilhena.lagoon.domain.search.SearchMatch
@@ -41,6 +45,47 @@ class ItemStore(
                 dao.insertAttachments(item.attachments.map { it.toEntity(item.id.value) })
             }
             fts.replace(item)
+        }
+    }
+
+    fun trash(): List<Item> = trashItems(all())
+
+    /**
+     * Restore writes no tombstone. The FTS row stayed while the item was in trash.
+     */
+    fun restore(
+        id: ItemId,
+        restoredAt: Long,
+    ): Item? {
+        val current = item(id) ?: return null
+        if (!current.inTrash) {
+            return current
+        }
+        val restored = restoreFromTrash(current, restoredAt)
+        save(restored)
+        return restored
+    }
+
+    /**
+     * After 30 × 24 hours in trash, write the tombstone and run the US-13 cleanup:
+     * remove the item row, the FTS5 row, and child rows. The reminder cancel is
+     * the caller's alarm port.
+     */
+    fun expireTrash(now: Long): List<ItemId> {
+        val expired = all().filter { trashHasEnded(it, now) }
+        expired.forEach { item -> permanentlyDelete(item, now) }
+        return expired.map { it.id }
+    }
+
+    fun permanentlyDelete(
+        item: Item,
+        writtenAt: Long,
+    ) {
+        val tombstone = tombstoneFor(item, writtenAt)
+        database.runInTransaction {
+            saveTombstone(tombstone)
+            fts.remove(item.id.value)
+            database.items().deleteItem(item.id.value)
         }
     }
 

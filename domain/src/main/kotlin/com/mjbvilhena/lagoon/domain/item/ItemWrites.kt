@@ -75,26 +75,52 @@ data class UserFieldEdit(
     val sensitive: Boolean,
 )
 
-/** A user edit sets [Item.userEditedAt] and [Item.updatedAt] to the same instant. */
+/**
+ * A user edit sets [Item.userEditedAt] and [Item.updatedAt] to the same instant.
+ * A later user edit than [Item.trashChangedAt] clears trash and leaves
+ * [Item.trashChangedAt] unchanged.
+ */
 fun applyUserEdit(
     item: Item,
     edit: UserFieldEdit,
     now: Long,
 ): Item {
     val stamp = monotonicUpdatedAt(item.updatedAt, now)
-    return item.copy(
-        title = edit.title,
-        body = edit.body,
-        notes = edit.notes,
-        tags = edit.tags,
-        reminder = edit.reminder,
-        expiry = edit.expiry,
-        attachments = edit.attachments,
-        sensitive = edit.sensitive,
-        updatedAt = stamp,
-        userEditedAt = stamp,
-    )
+    val edited =
+        item.copy(
+            title = edit.title,
+            body = edit.body,
+            notes = edit.notes,
+            tags = edit.tags,
+            reminder = edit.reminder,
+            expiry = edit.expiry,
+            attachments = edit.attachments,
+            sensitive = edit.sensitive,
+            updatedAt = stamp,
+            userEditedAt = stamp,
+        )
+    return clearTrashIfLaterUserEdit(edited)
 }
+
+/** Toggling the sensitive mark is a user edit. */
+fun toggleSensitive(
+    item: Item,
+    now: Long,
+): Item =
+    applyUserEdit(
+        item,
+        UserFieldEdit(
+            title = item.title,
+            body = item.body,
+            notes = item.notes,
+            tags = item.tags,
+            reminder = item.reminder,
+            expiry = item.expiry,
+            attachments = item.attachments,
+            sensitive = !item.sensitive,
+        ),
+        now,
+    )
 
 /**
  * A system write sets [Item.updatedAt] and does not set [Item.userEditedAt].
@@ -162,6 +188,34 @@ fun moveToTrash(
         trashChangedAt = endedAt,
         updatedAt = monotonicUpdatedAt(item.updatedAt, endedAt),
     )
+
+/**
+ * Restore clears [Item.inTrash] and [Item.trashedAt], sets [Item.trashChangedAt]
+ * to the restore time, and does not set [Item.userEditedAt]. Other fields stay.
+ */
+fun restoreFromTrash(
+    item: Item,
+    restoredAt: Long,
+): Item =
+    item.copy(
+        inTrash = false,
+        trashedAt = null,
+        trashChangedAt = restoredAt,
+        updatedAt = monotonicUpdatedAt(item.updatedAt, restoredAt),
+    )
+
+/**
+ * A user edit whose [Item.userEditedAt] is later than [Item.trashChangedAt]
+ * clears trash. [Item.trashChangedAt] does not move.
+ */
+fun clearTrashIfLaterUserEdit(item: Item): Item {
+    val edited = item.userEditedAt ?: return item
+    val changed = item.trashChangedAt ?: return item
+    if (!item.inTrash || edited <= changed) {
+        return item
+    }
+    return item.copy(inTrash = false, trashedAt = null)
+}
 
 data class Tombstone(
     val itemId: ItemId,

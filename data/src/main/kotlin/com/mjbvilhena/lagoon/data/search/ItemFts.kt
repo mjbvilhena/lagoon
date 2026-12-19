@@ -70,18 +70,26 @@ internal class ItemFts(
         return ids
     }
 
+    fun remove(itemId: String) {
+        val db = database.openHelper.writableDatabase
+        if (!ready()) {
+            return
+        }
+        db.query("SELECT fts_rowid FROM $ITEM_FTS_ID WHERE item_id = ?", arrayOf(itemId)).use { cursor ->
+            if (cursor.moveToFirst()) {
+                db.execSQL("DELETE FROM $ITEM_FTS WHERE rowid = ?", arrayOf(cursor.getLong(0)))
+                db.execSQL("DELETE FROM $ITEM_FTS_ID WHERE item_id = ?", arrayOf(itemId))
+            }
+        }
+    }
+
     fun replace(item: Item) {
         val db = database.openHelper.writableDatabase
         if (!ready()) {
             return
         }
         val id = item.id.value
-        db.query("SELECT fts_rowid FROM $ITEM_FTS_ID WHERE item_id = ?", arrayOf(id)).use { cursor ->
-            if (cursor.moveToFirst()) {
-                db.execSQL("DELETE FROM $ITEM_FTS WHERE rowid = ?", arrayOf(cursor.getLong(0)))
-                db.execSQL("DELETE FROM $ITEM_FTS_ID WHERE item_id = ?", arrayOf(id))
-            }
-        }
+        remove(id)
         val insert =
             db.compileStatement(
                 "INSERT INTO $ITEM_FTS(title, tags, note, body, extracted, ocr, snapshot) VALUES (?,?,?,?,?,?,?)",
