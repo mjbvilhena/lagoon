@@ -2,6 +2,8 @@ package com.mjbvilhena.lagoon.ui
 
 import android.Manifest
 import android.app.Activity
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -16,12 +18,14 @@ import android.text.SpannableString
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.mjbvilhena.lagoon.domain.item.COPY
 import com.mjbvilhena.lagoon.domain.item.EditResult
 import com.mjbvilhena.lagoon.domain.item.IN_TRASH
 import com.mjbvilhena.lagoon.domain.item.Item
@@ -99,6 +103,7 @@ class LauncherActivity : Activity() {
 
     private fun showHome() {
         screen = Screen.Home
+        protectSensitiveWindow(false)
         val items = vault().home()
         val column = column()
         if (items.isEmpty()) {
@@ -115,6 +120,7 @@ class LauncherActivity : Activity() {
 
     private fun showSearch() {
         screen = Screen.Search
+        protectSensitiveWindow(false)
         val column = column()
         column.addView(label(SEARCH))
         val results = column()
@@ -168,6 +174,7 @@ class LauncherActivity : Activity() {
             return showHome()
         }
         val content = vault().detail(id) ?: return showHome()
+        protectSensitiveWindow(item.sensitive && content.shown)
         val column = column()
         if (content.shown) {
             column.addView(label(content.title, content.title))
@@ -193,6 +200,7 @@ class LauncherActivity : Activity() {
             }
             content.ocrText?.let { text ->
                 column.addView(selectable(text))
+                column.addView(action(COPY) { copyText(text) })
             }
             content.snapshotText?.let { column.addView(label(it)) }
             content.reminder?.let { reminder ->
@@ -216,12 +224,16 @@ class LauncherActivity : Activity() {
     private fun showEdit(id: String) {
         screen = Screen.Edit
         val item = vault().item(id) ?: return showHome()
+        if (item.sensitive && !vault().sensitiveUnlocked()) {
+            return showDetail(id)
+        }
+        protectSensitiveWindow(item.sensitive)
         val column = column()
-        val title = field(item.title)
-        val body = field(item.body)
-        val noteFields = item.notes.map { note -> note to field(note.text) }
-        val added = field("")
-        val tags = field(item.tags.joinToString(", "))
+        val title = namedField(item.title, "Title")
+        val body = namedField(item.body, "Body")
+        val noteFields = item.notes.map { note -> note to namedField(note.text, "Why it matters") }
+        val added = namedField("", "Why it matters")
+        val tags = namedField(item.tags.joinToString(", "), "Tags")
         val reminderDate = namedField(item.reminder?.date.orEmpty(), "Reminder date")
         val reminderTime =
             namedField(
@@ -374,6 +386,19 @@ class LauncherActivity : Activity() {
         startActivity(Intent(Intent.ACTION_VIEW, uri))
     }
 
+    private fun copyText(text: String) {
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        clipboard.setPrimaryClip(ClipData.newPlainText(COPY, text))
+    }
+
+    private fun protectSensitiveWindow(protect: Boolean) {
+        if (protect) {
+            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
     private fun vault(): VaultSession = (application as VaultHost).vault
 
     private fun scroll(child: View): ScrollView = ScrollView(this).apply { addView(child) }
@@ -392,8 +417,6 @@ class LauncherActivity : Activity() {
         }
 
     private fun selectable(text: String): TextView = label(text).apply { setTextIsSelectable(true) }
-
-    private fun field(value: String): EditText = EditText(this).apply { setText(value) }
 
     private fun namedField(
         value: String,

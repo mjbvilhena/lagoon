@@ -709,6 +709,7 @@
       if (it.url) html += '<p class="url">' + esc(it.url) + "</p>";
       if (it.body) html += '<p class="body">' + esc(it.body) + "</p>";
       if (it.note) html += '<p class="note">' + esc((it.noteDate || "YYYY-MM-DD") + "\n" + it.note) + "</p>";
+      if (it.ocr) html += '<p class="body">' + esc(it.ocr) + "</p>" + btn("copy-ocr", "Copy", "btn-row btn-text");
       if (it.preview === "ready" || it.type === "image" || (it.type === "pdf" && !it.passwordPdf)) {
         html += '<button type="button" class="attach" data-act="open-fs" aria-label="' + (it.type === "pdf" ? "PDF page" : "Image") + '"><div class="' + artClass(0) + '"></div></button>';
       }
@@ -1510,6 +1511,7 @@
       if (it && !it.url) S.sharePayload = "text";
       S.screen = "share";
     },
+    "copy-ocr": function () {},
     "open-link": function () {
       var it = current();
       if (it && it.passwordPdf) { S.dialog = { kind: "pdf" }; S.focusDialog = true; return; }

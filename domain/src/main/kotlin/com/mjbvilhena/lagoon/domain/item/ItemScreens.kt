@@ -4,6 +4,8 @@ const val NOTHING_SAVED_YET = "Nothing is saved yet."
 
 const val TITLE_REQUIRED = "A title is required."
 
+const val COPY = "Copy"
+
 const val IN_TRASH = "In trash"
 
 const val UNDO = "Undo"
