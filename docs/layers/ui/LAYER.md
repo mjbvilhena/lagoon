@@ -70,6 +70,7 @@ If a dependency is missing from this table, treat it as **disallowed** until a h
 - Status-only update. Edit can set or clear a reminder. Settings shows the reminder default time and whether notifications are on. The first reminder on API 33 asks for `POST_NOTIFICATIONS`. Launch does not. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
 - Status-only update. Settings opens Trash. Trash lists trashed rows, offers Restore, and opens a row read-only. A locked sensitive row shows Sensitive and no title. `FLAG_SECURE` is set while Trash is shown. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
 - Status-only update. Home lists live items by last-saved. Detail shows stored fields, a named Copy action for OCR text, and hides every stored field of a locked sensitive item. Edit saves title, body, notes, and tags, and refuses an empty title. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
+- Status-only update. A repeat link shows "Saved before, added to existing" with Undo and "Keep separate". Two or more matches open the which-item picker. A locked sensitive picker row and a locked restore offer show Sensitive and no title. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
 
 ## Change control
 

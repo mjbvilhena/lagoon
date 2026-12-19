@@ -5,8 +5,17 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import com.mjbvilhena.lagoon.domain.item.RESTORE
+import com.mjbvilhena.lagoon.domain.item.SENSITIVE
+import com.mjbvilhena.lagoon.domain.share.DECLINE_RESTORE
+import com.mjbvilhena.lagoon.domain.share.PickerRow
 import com.mjbvilhena.lagoon.domain.share.ShareInput
+import com.mjbvilhena.lagoon.domain.share.ShareOutcome
+import com.mjbvilhena.lagoon.domain.share.WHICH_ITEM
 import java.time.Instant
 import java.time.ZoneId
 
@@ -16,21 +25,85 @@ class ShareTargetActivity : Activity() {
         super.onCreate(savedInstanceState)
         title = SHARE_TARGET_NAME
         setTitle(SHARE_TARGET_NAME)
-        val message =
-            (application as VaultHost).vault.acceptShare(
+        showOutcome(
+            (application as VaultHost).vault.receiveShare(
                 shareInput(),
-                Instant.now().toEpochMilli(),
-                Instant
-                    .now()
-                    .atZone(ZoneId.systemDefault())
-                    .toLocalDate()
-                    .toString(),
-            )
-        if (message == PASSPHRASE_REQUIRED) {
-            startActivity(Intent(this, PassphraseActivity::class.java))
-            finish()
-            return
+                now(),
+                today(),
+            ),
+        )
+    }
+
+    private fun showOutcome(outcome: ShareOutcome) {
+        when (outcome) {
+            is ShareOutcome.Told -> {
+                if (outcome.message == PASSPHRASE_REQUIRED) {
+                    startActivity(Intent(this, PassphraseActivity::class.java))
+                    finish()
+                    return
+                }
+                showMessage(outcome.message)
+            }
+            is ShareOutcome.Updated -> {
+                startActivity(
+                    Intent(this, LauncherActivity::class.java)
+                        .putExtra(REPEAT_ITEM_ID, outcome.itemId)
+                        .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                )
+                finish()
+            }
+            is ShareOutcome.ChooseItem -> showPicker(outcome.rows)
+            is ShareOutcome.OfferRestore -> showRestoreOffer(outcome.offer.title, outcome.offer.sensitiveNeutral)
         }
+    }
+
+    private fun showPicker(rows: List<PickerRow>) {
+        val column = column()
+        column.addView(label(WHICH_ITEM))
+        rows.forEach { row ->
+            val visible =
+                if (row.sensitiveNeutral) {
+                    SENSITIVE
+                } else {
+                    row.title + " · " + row.typeLabel
+                }
+            column.addView(
+                action(visible) {
+                    showOutcome(vault().chooseRepeatItem(row.itemId, now(), today()))
+                }.apply {
+                    contentDescription = if (row.sensitiveNeutral) SENSITIVE else row.title
+                },
+            )
+        }
+        column.addView(
+            action(DISMISS_PICKER) {
+                showOutcome(vault().dismissRepeatPicker(now(), today()))
+            },
+        )
+        setContentView(ScrollView(this).apply { addView(column) })
+    }
+
+    private fun showRestoreOffer(
+        title: String,
+        sensitiveNeutral: Boolean,
+    ) {
+        val column = column()
+        val visible = if (sensitiveNeutral) SENSITIVE else title
+        column.addView(label(visible, if (sensitiveNeutral) SENSITIVE else title))
+        column.addView(
+            action(RESTORE) {
+                showOutcome(vault().acceptRestoreOffer(now(), today()))
+            },
+        )
+        column.addView(
+            action(DECLINE_RESTORE) {
+                showOutcome(vault().declineRestoreOffer(now(), today()))
+            },
+        )
+        setContentView(ScrollView(this).apply { addView(column) })
+    }
+
+    private fun showMessage(message: String) {
         val text =
             TextView(this).apply {
                 this.text = message
@@ -88,9 +161,45 @@ class ShareTargetActivity : Activity() {
         val base = appId.removeSuffix(".debug")
         return setOf("$appId.fileprovider", "$base.fileprovider")
     }
+
+    private fun vault(): VaultSession = (application as VaultHost).vault
+
+    private fun column(): LinearLayout = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+    private fun label(
+        text: String,
+        name: String = text,
+    ): TextView =
+        TextView(this).apply {
+            this.text = text
+            contentDescription = name
+        }
+
+    private fun action(
+        name: String,
+        onClick: () -> Unit,
+    ): Button =
+        Button(this).apply {
+            text = name
+            contentDescription = name
+            setOnClickListener { onClick() }
+        }
+
+    private fun now(): Long = Instant.now().toEpochMilli()
+
+    private fun today(): String =
+        Instant
+            .now()
+            .atZone(ZoneId.systemDefault())
+            .toLocalDate()
+            .toString()
 }
 
 internal const val SHARE_TARGET_NAME = "Lagoon"
+
+internal const val REPEAT_ITEM_ID = "repeatItemId"
+
+internal const val DISMISS_PICKER = "dismiss"
 
 private fun uriScheme(text: String?): String? {
     val trimmed = text?.trim().orEmpty()
