@@ -83,7 +83,19 @@ internal class RoomVaultSession private constructor(
         return homeItems(store.all()).filter { it.id.value !in pending }
     }
 
-    override fun search(query: String): SearchPresentation = presentSearch(query, store)
+    override fun search(query: String): SearchPresentation {
+        val presentation = presentSearch(query, store)
+        if (presentation !is SearchPresentation.Hits) {
+            return presentation
+        }
+        val pending = store.pendingDeletes().map { it.itemId.value }.toSet()
+        val rows = presentation.rows.filter { it.itemId !in pending }
+        return if (rows.isEmpty()) {
+            SearchPresentation.Miss
+        } else {
+            SearchPresentation.Hits(rows)
+        }
+    }
 
     override fun detail(id: String): DetailContent? {
         val item = store.item(ItemId(id)) ?: return null

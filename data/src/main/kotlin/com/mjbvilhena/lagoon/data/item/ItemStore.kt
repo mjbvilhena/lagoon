@@ -96,6 +96,8 @@ class ItemStore(
      * Finishes each stored pending delete. An item already in trash is left
      * as it was, and the pending row is removed. The search index row is not
      * removed: that cleanup waits for the tombstone, which this method does not write.
+     * Search hides a pending-delete item and a trashed item. Undo clears the
+     * pending row, so search finds the item again from the index row that stayed.
      */
     fun finishPendingDeletes(openedAt: Long) {
         pendingDeletes().forEach { pending ->
