@@ -6,8 +6,7 @@ import com.mjbvilhena.lagoon.domain.item.Item
 import com.mjbvilhena.lagoon.domain.item.LocalSchedule
 import com.mjbvilhena.lagoon.domain.item.UserFieldEdit
 import com.mjbvilhena.lagoon.domain.item.applyUserEdit
-import java.time.LocalDate
-import java.time.LocalTime
+import com.mjbvilhena.lagoon.domain.item.localScheduleInstant
 import java.time.ZoneId
 
 /** Story copy for a sensitive reminder. Both notification versions use this and nothing else. */
@@ -77,13 +76,13 @@ fun reminderSchedule(
 fun reminderInstant(
     schedule: LocalSchedule,
     zone: ZoneId,
-): Long =
-    LocalDate
-        .parse(schedule.date)
-        .atTime(LocalTime.of(schedule.hour, schedule.minute))
-        .atZone(zone)
-        .toInstant()
-        .toEpochMilli()
+): Long = localScheduleInstant(schedule, zone)
+
+fun reminderIsDue(
+    schedule: LocalSchedule,
+    zone: ZoneId,
+    now: Long,
+): Boolean = reminderInstant(schedule, zone) <= now
 
 fun occurrenceKey(schedule: LocalSchedule): String =
     "reminder:${schedule.date}T${"%02d".format(schedule.hour)}:${"%02d".format(schedule.minute)}"

@@ -128,13 +128,7 @@ internal fun occurrenceIsPast(
     migrationAt: Long,
     zone: ZoneId,
 ): Boolean {
-    val occurrence =
-        LocalDate
-            .parse(date)
-            .atTime(hour, minute)
-            .atZone(zone)
-            .toInstant()
-            .toEpochMilli()
+    val occurrence = localScheduleInstant(LocalSchedule(date, hour, minute), zone)
     return occurrence < migrationAt
 }
 

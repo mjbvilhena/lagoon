@@ -173,6 +173,8 @@ private class HighlightSession : VaultSession {
 
     override fun deliverReminder(itemId: String) = Unit
 
+    override fun refreshReminders() = Unit
+
     override fun passphrasePhase(): VaultPhase = VaultPhase.READY
 
     override fun preparePassphrase() = Unit

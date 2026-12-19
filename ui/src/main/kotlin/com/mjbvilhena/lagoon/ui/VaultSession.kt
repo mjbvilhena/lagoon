@@ -76,6 +76,8 @@ interface VaultSession {
 
     fun deliverReminder(itemId: String)
 
+    fun refreshReminders()
+
     fun passphrasePhase(): VaultPhase
 
     fun preparePassphrase()

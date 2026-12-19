@@ -1,5 +1,8 @@
 package com.mjbvilhena.lagoon.domain.item
 
+import java.time.LocalDate
+import java.time.ZoneId
+
 enum class ItemType {
     LINK,
     NOTE,
@@ -43,6 +46,33 @@ data class LocalSchedule(
         require(hour in 0..23)
         require(minute in 0..59)
     }
+}
+
+/**
+ * Wall-clock instant for [schedule] in [zone].
+ * A daylight-saving gap uses the first valid time after the gap.
+ * A repeated hour uses the first occurrence of that local time.
+ */
+fun localScheduleInstant(
+    schedule: LocalSchedule,
+    zone: ZoneId,
+): Long {
+    val local =
+        LocalDate
+            .parse(schedule.date)
+            .atTime(schedule.hour, schedule.minute)
+    val rules = zone.rules
+    val offsets = rules.getValidOffsets(local)
+    val zoned =
+        when {
+            offsets.size == 1 -> local.atOffset(offsets.single()).atZoneSameInstant(zone)
+            offsets.size > 1 -> local.atOffset(offsets.first()).atZoneSameInstant(zone)
+            else -> {
+                val transition = rules.getTransition(local)
+                transition.dateTimeAfter.atZone(zone)
+            }
+        }
+    return zoned.toInstant().toEpochMilli()
 }
 
 data class Item(
