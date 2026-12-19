@@ -127,7 +127,7 @@ class PassphraseActivity : Activity() {
         val step = vault().unlockPassphrase(field.text.toString())
         field.text.clear()
         if (step.vaultReady) {
-            openNext("")
+            openNext(step.message)
         } else {
             error.text = step.message
             error.contentDescription = step.message

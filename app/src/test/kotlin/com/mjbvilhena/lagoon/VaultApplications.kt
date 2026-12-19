@@ -1,5 +1,6 @@
 package com.mjbvilhena.lagoon
 
+import com.mjbvilhena.lagoon.data.capture.ShareIntake
 import com.mjbvilhena.lagoon.data.crypto.AesGcmKeyCheck
 import com.mjbvilhena.lagoon.data.crypto.AssetCommonPasswords
 import com.mjbvilhena.lagoon.data.crypto.FileVaultKeyStore
@@ -66,7 +67,8 @@ private fun session(
         memory.write(PersistedVaultKey(header, wrapper.wrap(root), AesGcmKeyCheck().seal(root, header.encode())))
     }
     // Screen tests keep this in-memory store. The product opener is SwitchingVaultStore.
-    return RoomVaultSession(ItemStore(openInMemoryVault(app)), keys)
+    val intake = ShareIntake(app)
+    return RoomVaultSession(ItemStore(openInMemoryVault(app)), keys, inspectShare = intake::resolve)
 }
 
 internal fun readyTestKeys(): VaultKeySetup {

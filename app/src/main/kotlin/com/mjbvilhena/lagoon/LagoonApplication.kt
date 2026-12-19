@@ -1,6 +1,7 @@
 package com.mjbvilhena.lagoon
 
 import android.app.Application
+import com.mjbvilhena.lagoon.data.capture.ShareIntake
 import com.mjbvilhena.lagoon.data.crypto.AesGcmKeyCheck
 import com.mjbvilhena.lagoon.data.crypto.AndroidVaultWrap
 import com.mjbvilhena.lagoon.data.crypto.Argon2RootDeriver
@@ -32,6 +33,7 @@ open class LagoonApplication :
                     salt
                 },
             )
-        return RoomVaultSession(SwitchingVaultStore(this), keys)
+        val intake = ShareIntake(this)
+        return RoomVaultSession(SwitchingVaultStore(this), keys, inspectShare = intake::resolve)
     }
 }

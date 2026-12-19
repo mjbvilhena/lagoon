@@ -62,6 +62,8 @@ Status-only update. A pending delete is a row in `pending_delete` inside the vau
 
 Status-only update. Search does not return an item that has a `pending_delete` row. The `item_fts` row stays until the tombstone. Undo removes the pending row, and search finds the item again. A finished delete moves the item to trash, and search still does not return it. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
 
+Status-only update. Share intake bytes are read in `data.capture`. A `file` URI and Lagoon's own FileProvider URI are refused without opening the stream. One image larger than 20 MiB is refused after the content stream is counted. Nothing from that read is written to disk. mjbvilhena said on 2026-11-10 that a status sentence needs no approval. This sentence adds no rule.
+
 ## Forbidden dependencies
 
 - NEVER import Compose or `com.mjbvilhena.lagoon.ui`.

@@ -24,6 +24,7 @@ data class ShareInput(
     val streamSizeBytes: Long?,
     val sendingApp: String?,
     val ownFileProviderAuthorities: Set<String>,
+    val streamUri: String? = null,
 )
 
 sealed class ShareDecision {
@@ -41,16 +42,16 @@ fun decideShare(
     today: String,
     draw: () -> String,
 ): ShareDecision {
-    if (input.streamScheme.equals("file", ignoreCase = true)) {
+    if (refusedUri(input.streamScheme, input.streamAuthority, input.ownFileProviderAuthorities)) {
         return ShareDecision.Refuse
     }
-    val authority = input.streamAuthority
-    if (authority != null && input.ownFileProviderAuthorities.any { it.equals(authority, ignoreCase = true) }) {
+    val textUri = uriParts(input.text)
+    if (textUri != null && refusedUri(textUri.first, textUri.second, input.ownFileProviderAuthorities)) {
         return ShareDecision.Refuse
     }
     val image = input.mimeType?.startsWith("image/") == true
     val size = input.streamSizeBytes
-    if (image && size != null && size > IMAGE_BYTE_CAP) {
+    if (image && (size == null || size > IMAGE_BYTE_CAP)) {
         return ShareDecision.Refuse
     }
     val text = input.text
@@ -62,6 +63,33 @@ fun decideShare(
         return ShareDecision.Store(noteItem(input, text, ids, now, draw))
     }
     return ShareDecision.Refuse
+}
+
+fun refusedUri(
+    scheme: String?,
+    authority: String?,
+    ownFileProviderAuthorities: Set<String>,
+): Boolean {
+    if (scheme.equals("file", ignoreCase = true)) {
+        return true
+    }
+    return authority != null &&
+        ownFileProviderAuthorities.any { it.equals(authority, ignoreCase = true) }
+}
+
+fun uriParts(value: String?): Pair<String, String?>? {
+    val trimmed = value?.trim().orEmpty()
+    if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) {
+        return null
+    }
+    val parsed =
+        try {
+            URI(trimmed)
+        } catch (_: Exception) {
+            return null
+        }
+    val scheme = parsed.scheme ?: return null
+    return scheme to parsed.authority
 }
 
 private fun linkItem(
