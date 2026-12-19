@@ -13,6 +13,7 @@ import com.mjbvilhena.lagoon.domain.reminder.notificationTitle
 
 class ReminderNotifier(
     private val context: Context,
+    private val tapIntent: (Item) -> Intent,
 ) {
     fun post(item: Item) {
         ensureChannel()
@@ -21,22 +22,11 @@ class ReminderNotifier(
     }
 
     fun notification(item: Item): Notification {
-        val launch =
-            Intent().apply {
-                setClassName(context.packageName, "com.mjbvilhena.lagoon.ui.LauncherActivity")
-                setPackage(context.packageName)
-                putExtra(REMINDER_ITEM_ID, item.id.value)
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP,
-                )
-            }
         val tap =
             PendingIntent.getActivity(
                 context,
                 item.id.value.hashCode(),
-                launch,
+                tapIntent(item),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
         val title = notificationTitle(item)

@@ -80,7 +80,7 @@ private fun session(
                 .SharedReminderSettings(app),
         notifier =
             com.mjbvilhena.lagoon.data.reminder
-                .ReminderNotifier(app),
+                .ReminderNotifier(app) { item -> reminderTapIntent(app, item) },
     )
 }
 

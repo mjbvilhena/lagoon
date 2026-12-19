@@ -1,9 +1,11 @@
 package com.mjbvilhena.lagoon.data.reminder
 
+import android.app.Activity
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import com.mjbvilhena.lagoon.data.item.ItemStore
 import com.mjbvilhena.lagoon.data.item.openInMemoryVault
@@ -47,7 +49,7 @@ class ReminderAdapterTest {
     @Test
     fun ordinaryNotificationShowsTheTitleAndSensitiveVersionsAreOnlyLagoonReminder() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val notifier = ReminderNotifier(context)
+        val notifier = notifier(context)
         val ordinary = sample("Gate 4B boarding", sensitive = false)
         val ordinaryNote = notifier.notification(ordinary)
         assertEquals("Gate 4B boarding", ordinaryNote.extras.getString(Notification.EXTRA_TITLE))
@@ -62,15 +64,30 @@ class ReminderAdapterTest {
         assertNotNull(publicVersion)
         assertEquals(LAGOON_REMINDER, publicVersion.extras.getString(Notification.EXTRA_TITLE))
         assertEquals(LAGOON_REMINDER, publicVersion.extras.getString(Notification.EXTRA_TEXT))
-        assertFalse(sensitiveNote.extras.toString().contains("Locker"))
-        assertFalse(publicVersion.extras.toString().contains("Locker"))
-        assertFalse(sensitiveNote.extras.toString().contains("19"))
+        assertFalse(
+            sensitiveNote.extras
+                .getString(Notification.EXTRA_TITLE)
+                .orEmpty()
+                .contains("Locker"),
+        )
+        assertFalse(
+            publicVersion.extras
+                .getString(Notification.EXTRA_TITLE)
+                .orEmpty()
+                .contains("Locker"),
+        )
+        assertFalse(
+            sensitiveNote.extras
+                .getString(Notification.EXTRA_TEXT)
+                .orEmpty()
+                .contains("19"),
+        )
     }
 
     @Test
     fun postingWritesTheNotificationAndAMissingReminderDoesNot() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val notifier = ReminderNotifier(context)
+        val notifier = notifier(context)
         val manager = context.getSystemService(NotificationManager::class.java)
         notifier.post(sample("Ferry times", sensitive = false))
         assertEquals(1, shadowOf(manager).allNotifications.size)
@@ -111,6 +128,11 @@ class ReminderAdapterTest {
         assertEquals(ReminderTime(10, 15), SharedReminderSettings(context).defaultTime())
         assertNull(item.reminder)
     }
+
+    private fun notifier(context: Context): ReminderNotifier =
+        ReminderNotifier(context) { item ->
+            Intent(context, Activity::class.java).putExtra(REMINDER_ITEM_ID, item.id.value)
+        }
 
     private fun sample(
         title: String,

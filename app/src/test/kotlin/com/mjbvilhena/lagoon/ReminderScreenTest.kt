@@ -190,7 +190,7 @@ class ReminderScreenTest {
                 readyTestKeys(),
                 alarms = AndroidReminderAlarms(context),
                 reminderSettings = MemoryReminderSettings(),
-                notifier = ReminderNotifier(context),
+                notifier = ReminderNotifier(context) { item -> reminderTapIntent(context, item) },
             )
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.cancelAll()

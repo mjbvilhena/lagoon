@@ -49,7 +49,7 @@ open class LagoonApplication :
             inspectShare = intake::resolve,
             alarms = AndroidReminderAlarms(this),
             reminderSettings = SharedReminderSettings(this),
-            notifier = ReminderNotifier(this),
+            notifier = ReminderNotifier(this) { item -> reminderTapIntent(this, item) },
         )
     }
 }
