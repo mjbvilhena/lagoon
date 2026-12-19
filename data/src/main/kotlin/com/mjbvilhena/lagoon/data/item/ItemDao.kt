@@ -54,4 +54,7 @@ interface ItemDao {
 
     @Query("SELECT * FROM tombstone WHERE itemId = :itemId")
     fun tombstone(itemId: String): TombstoneEntity?
+
+    @Query("DELETE FROM item WHERE id = :id")
+    fun deleteItem(id: String)
 }

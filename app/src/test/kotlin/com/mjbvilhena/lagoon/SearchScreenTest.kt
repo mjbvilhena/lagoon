@@ -140,6 +140,17 @@ private class HighlightSession : VaultSession {
 
     override fun confirmDelete(now: Long) = Unit
 
+    override fun trash(now: Long): List<Item> = emptyList()
+
+    override fun restore(
+        id: String,
+        now: Long,
+    ): Boolean = false
+
+    override fun expireTrash(now: Long) = Unit
+
+    override fun sensitiveUnlocked(): Boolean = false
+
     override fun setReminder(
         id: String,
         date: String,

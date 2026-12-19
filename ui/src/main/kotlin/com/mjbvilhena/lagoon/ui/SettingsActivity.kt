@@ -2,12 +2,14 @@ package com.mjbvilhena.lagoon.ui
 
 import android.app.Activity
 import android.app.NotificationManager
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import com.mjbvilhena.lagoon.domain.item.TRASH
 import com.mjbvilhena.lagoon.domain.reminder.parseReminderTime
 import com.mjbvilhena.lagoon.domain.vault.HARDWARE_WARNING
 import com.mjbvilhena.lagoon.domain.vault.SETTINGS
@@ -55,6 +57,13 @@ class SettingsActivity : Activity() {
         val notifications = if (notificationsOn()) "On" else "Off"
         column.addView(label("Notifications"))
         column.addView(label(notifications))
+        column.addView(
+            Button(this).apply {
+                text = TRASH
+                contentDescription = TRASH
+                setOnClickListener { startActivity(Intent(this@SettingsActivity, TrashActivity::class.java)) }
+            },
+        )
         setContentView(ScrollView(this).apply { addView(column) })
     }
 

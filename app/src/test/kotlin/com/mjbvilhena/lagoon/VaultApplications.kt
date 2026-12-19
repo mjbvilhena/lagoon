@@ -26,6 +26,36 @@ class ReadyVaultApplication : LagoonApplication() {
     override fun newVault(): VaultSession = session(this, hardware = true, seeded = true, allocate = true)
 }
 
+class SensitiveTrashApplication : LagoonApplication() {
+    override fun newVault(): VaultSession {
+        val store =
+            com.mjbvilhena.lagoon.data.item
+                .ItemStore(
+                    com.mjbvilhena.lagoon.data.item
+                        .openInMemoryVault(this),
+                )
+        val item =
+            com.mjbvilhena.lagoon.domain.item.createItem(
+                ids =
+                    com.mjbvilhena.lagoon.domain.item
+                        .ItemIds(store.usedIds()),
+                type =
+                    com.mjbvilhena.lagoon.domain.item.ItemType.NOTE,
+                title = "Gate code for the harbour",
+                body = "Gate code for the harbour",
+                now = 1_000L,
+                draw = { "secret-trash" },
+                sensitive = true,
+            )
+        store.save(item)
+        store.save(
+            com.mjbvilhena.lagoon.domain.item
+                .moveToTrash(item, endedAt = System.currentTimeMillis() - 1_000L),
+        )
+        return RoomVaultSession(store, readyTestKeys())
+    }
+}
+
 class PassphraseVaultApplication : LagoonApplication() {
     override fun newVault(): VaultSession = session(this, hardware = false, seeded = false, allocate = true)
 }
