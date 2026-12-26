@@ -40,6 +40,8 @@ import com.mjbvilhena.lagoon.domain.search.NOTHING_MATCHED
 import com.mjbvilhena.lagoon.domain.search.SearchPresentation
 import com.mjbvilhena.lagoon.domain.search.SearchRow
 import com.mjbvilhena.lagoon.domain.search.TextSpan
+import com.mjbvilhena.lagoon.domain.share.KEEP_SEPARATE
+import com.mjbvilhena.lagoon.domain.share.SAVED_BEFORE
 import com.mjbvilhena.lagoon.domain.vault.SETTINGS
 import com.mjbvilhena.lagoon.domain.vault.VaultPhase
 import java.time.Instant
@@ -51,10 +53,18 @@ class LauncherActivity : Activity() {
     private var screen = Screen.Home
     private var itemId: String? = null
     private var pendingDelete: String? = null
+    private var repeatSnackbar = false
     private var searchQuery: String = ""
     private val confirmDelete =
         Runnable {
             finishPendingDelete()
+            if (screen == Screen.Home) {
+                showHome()
+            }
+        }
+    private val closeRepeat =
+        Runnable {
+            finishRepeatSnackbar()
             if (screen == Screen.Home) {
                 showHome()
             }
@@ -81,6 +91,11 @@ class LauncherActivity : Activity() {
     }
 
     private fun openFromIntent(intent: Intent) {
+        if (vault().repeatSnackbarOpen()) {
+            repeatSnackbar = true
+            handler.removeCallbacks(closeRepeat)
+            handler.postDelayed(closeRepeat, 8_000L)
+        }
         val openId = intent.getStringExtra(OPEN_ITEM_ID)
         if (openId.isNullOrEmpty()) {
             showHome()
@@ -94,7 +109,19 @@ class LauncherActivity : Activity() {
             handler.removeCallbacks(confirmDelete)
             finishPendingDelete()
         }
+        if (repeatSnackbar) {
+            handler.removeCallbacks(closeRepeat)
+            finishRepeatSnackbar()
+        }
         super.onStop()
+    }
+
+    private fun finishRepeatSnackbar() {
+        if (!repeatSnackbar) {
+            return
+        }
+        vault().closeRepeatSnackbar(Instant.now().toEpochMilli())
+        repeatSnackbar = false
     }
 
     private fun finishPendingDelete() {
@@ -113,6 +140,9 @@ class LauncherActivity : Activity() {
         items.forEach { item -> column.addView(row(item)) }
         if (pendingDelete != null) {
             column.addView(snackbar())
+        }
+        if (repeatSnackbar && vault().repeatSnackbarOpen()) {
+            column.addView(repeatBar())
         }
         column.addView(action(SEARCH) { showSearch() })
         column.addView(action(SETTINGS) { startActivity(Intent(this, SettingsActivity::class.java)) })
@@ -334,6 +364,34 @@ class LauncherActivity : Activity() {
                 pendingDelete?.let { vault().undoDelete(it) }
                 pendingDelete = null
                 handler.removeCallbacks(confirmDelete)
+                showHome()
+            },
+        )
+        return bar
+    }
+
+    private fun repeatBar(): LinearLayout {
+        val bar = rowLayout()
+        bar.addView(label(SAVED_BEFORE))
+        bar.addView(
+            action(UNDO) {
+                vault().undoRepeatUpdate()
+                repeatSnackbar = false
+                handler.removeCallbacks(closeRepeat)
+                showHome()
+            },
+        )
+        bar.addView(
+            action(KEEP_SEPARATE) {
+                val today =
+                    Instant
+                        .now()
+                        .atZone(ZoneId.systemDefault())
+                        .toLocalDate()
+                        .toString()
+                vault().keepRepeatSeparate(Instant.now().toEpochMilli(), today)
+                repeatSnackbar = false
+                handler.removeCallbacks(closeRepeat)
                 showHome()
             },
         )
