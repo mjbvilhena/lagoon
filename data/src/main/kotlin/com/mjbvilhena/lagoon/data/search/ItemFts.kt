@@ -156,14 +156,16 @@ internal class ItemFts(
             val found = ArrayList<SearchMatch>()
             db.query(sql, arrayOf(ftsMatch(safe))).use { cursor ->
                 while (cursor.moveToNext()) {
+                    val itemId = cursor.getString(0)
                     found.add(
                         SearchMatch(
-                            itemId = cursor.getString(0),
+                            itemId = itemId,
                             score = cursor.getDouble(1),
                             phrase = false,
                             lastSavedAt = cursor.getLong(2),
                             sensitive = cursor.getInt(3) != 0,
                             inTrash = cursor.getInt(4) != 0,
+                            matchedFields = matchedFields(itemId, safe),
                         ),
                     )
                 }
@@ -219,6 +221,34 @@ internal class ItemFts(
         }
     }
 
+    internal fun matchedFields(
+        itemId: String,
+        words: List<String>,
+    ): Set<String> {
+        val safe = safeWords(words)
+        if (safe.isEmpty() || !ready()) {
+            return emptySet()
+        }
+        val matched = LinkedHashSet<String>()
+        FTS_COLUMNS.forEach { column ->
+            val query = safe.joinToString(" OR ") { word -> "$column:\"$word\"*" }
+            val sql =
+                "SELECT 1 FROM $ITEM_FTS " +
+                    "JOIN $ITEM_FTS_ID AS id ON id.fts_rowid = $ITEM_FTS.rowid " +
+                    "WHERE id.item_id = ? AND $ITEM_FTS MATCH ?"
+            try {
+                database.openHelper.writableDatabase.query(sql, arrayOf(itemId, query)).use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        matched.add(column)
+                    }
+                }
+            } catch (_: SQLException) {
+                return emptySet()
+            }
+        }
+        return matched
+    }
+
     private fun phraseIds(phrase: String): Set<String> {
         val sql =
             "SELECT id.item_id FROM $ITEM_FTS " +
@@ -233,7 +263,7 @@ internal class ItemFts(
         return ids
     }
 
-    private fun ready(): Boolean {
+    internal fun ready(): Boolean {
         database.openHelper.writableDatabase
             .query(
                 "SELECT 1 FROM sqlite_master WHERE name = ? AND type = 'table'",
@@ -243,6 +273,8 @@ internal class ItemFts(
             }
     }
 }
+
+private val FTS_COLUMNS = listOf("title", "tags", "note", "body", "extracted", "ocr", "snapshot")
 
 private fun safeWords(words: List<String>): List<String> =
     words.filter { word -> word.isNotEmpty() && word.all { character -> character.isLetterOrDigit() } }

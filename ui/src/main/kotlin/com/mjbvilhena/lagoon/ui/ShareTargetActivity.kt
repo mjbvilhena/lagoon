@@ -25,6 +25,7 @@ class ShareTargetActivity : Activity() {
         super.onCreate(savedInstanceState)
         title = SHARE_TARGET_NAME
         setTitle(SHARE_TARGET_NAME)
+        applyScreenshotPolicy(protectContent = false, appLockEnabled = vault().appLockEnabled())
         showOutcome(
             (application as VaultHost).vault.receiveShare(
                 shareInput(),
@@ -52,13 +53,22 @@ class ShareTargetActivity : Activity() {
                 finish()
             }
             is ShareOutcome.ChooseItem -> showPicker(outcome.rows)
-            is ShareOutcome.OfferRestore -> showRestoreOffer(outcome.offer.title, outcome.offer.sensitiveNeutral)
+            is ShareOutcome.OfferRestore ->
+                showRestoreOffer(
+                    outcome.offer.itemId,
+                    outcome.offer.title,
+                    outcome.offer.sensitiveNeutral,
+                )
         }
     }
 
     private fun showPicker(rows: List<PickerRow>) {
         val column = column()
         column.addView(label(WHICH_ITEM))
+        val titlesShown =
+            vault().sensitiveUnlocked() &&
+                rows.any { row -> vault().item(row.itemId)?.sensitive == true }
+        applyScreenshotPolicy(protectContent = titlesShown, appLockEnabled = vault().appLockEnabled())
         rows.forEach { row ->
             val visible =
                 if (row.sensitiveNeutral) {
@@ -83,9 +93,12 @@ class ShareTargetActivity : Activity() {
     }
 
     private fun showRestoreOffer(
+        itemId: String,
         title: String,
         sensitiveNeutral: Boolean,
     ) {
+        val titlesShown = !sensitiveNeutral && vault().item(itemId)?.sensitive == true
+        applyScreenshotPolicy(protectContent = titlesShown, appLockEnabled = vault().appLockEnabled())
         val column = column()
         val visible = if (sensitiveNeutral) SENSITIVE else title
         column.addView(label(visible, if (sensitiveNeutral) SENSITIVE else title))

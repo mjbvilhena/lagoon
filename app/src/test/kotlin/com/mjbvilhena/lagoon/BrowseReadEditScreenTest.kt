@@ -147,7 +147,7 @@ class BrowseReadEditScreenTest {
     @Config(sdk = [28], application = UnlockedSensitiveDetailApplication::class)
     fun anUnlockedSensitiveDetailShowsTheStoredFieldsAndBlocksScreenshots() {
         val home = launchHome()
-        click(home, "Sensitive")
+        click(home, "SecretTitleQQ")
         val shown = texts(home)
         assertTrue(shown.contains("SecretTitleQQ"))
         assertTrue(shown.contains("SecretBodyQQ"))

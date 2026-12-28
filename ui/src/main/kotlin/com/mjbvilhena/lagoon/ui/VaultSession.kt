@@ -106,6 +106,39 @@ interface VaultSession {
 
     fun sensitiveUnlocked(): Boolean
 
+    fun lockSensitive() = Unit
+
+    fun unlockSensitive() = Unit
+
+    fun appLockEnabled(): Boolean = false
+
+    fun setAppLockEnabled(enabled: Boolean) = Unit
+
+    fun setSensitive(
+        id: String,
+        sensitive: Boolean,
+        now: Long,
+    ): String? = null
+
+    fun sensitiveNotice(): String? = null
+
+    fun clearSensitiveNotice() = Unit
+
+    fun quickAddOpen(): Boolean = false
+
+    fun setQuickAddOpen(open: Boolean) = Unit
+
+    fun topicJobQueued(id: String): Boolean = false
+
+    fun markTopicSent(id: String) = Unit
+
+    fun cacheThumbnail(
+        id: String,
+        bytes: ByteArray,
+    ): Boolean = false
+
+    fun thumbnailCached(id: String): Boolean = false
+
     fun setReminder(
         id: String,
         date: String,

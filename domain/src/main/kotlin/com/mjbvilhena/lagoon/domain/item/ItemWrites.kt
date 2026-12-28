@@ -106,21 +106,7 @@ fun applyUserEdit(
 fun toggleSensitive(
     item: Item,
     now: Long,
-): Item =
-    applyUserEdit(
-        item,
-        UserFieldEdit(
-            title = item.title,
-            body = item.body,
-            notes = item.notes,
-            tags = item.tags,
-            reminder = item.reminder,
-            expiry = item.expiry,
-            attachments = item.attachments,
-            sensitive = !item.sensitive,
-        ),
-        now,
-    )
+): Item = setSensitive(item, !item.sensitive, now)
 
 /**
  * A system write sets [Item.updatedAt] and does not set [Item.userEditedAt].
