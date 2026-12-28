@@ -1,6 +1,8 @@
 package com.mjbvilhena.lagoon.domain.share
 
 import java.net.URI
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
 
 private val TOKEN_NAMES =
     setOf(
@@ -46,7 +48,10 @@ fun isTokenLooking(url: String): Boolean {
         } catch (_: Exception) {
             return false
         }
-    val userInfo = parsed.userInfo
+    val userInfo = parsed.userInfo ?: parsed.rawUserInfo?.let(::decode)
+    if (userInfo != null && userInfo.contains("eyJ")) {
+        return true
+    }
     if (userInfo != null && userInfo.contains(':') && userInfo.substringBefore(':').isNotEmpty()) {
         return true
     }
@@ -54,13 +59,14 @@ fun isTokenLooking(url: String): Boolean {
         return true
     }
     val segments =
-        parsed.path
+        parsed.rawPath
             .orEmpty()
             .split('/')
             .filter { it.isNotEmpty() }
+            .map(::decode)
     return segments.any { segment ->
-        val decoded = segment.lowercase()
-        decoded in TOKEN_PATHS || mixedLongToken(decoded)
+        val folded = segment.lowercase()
+        folded in TOKEN_PATHS || segment.contains("eyJ") || mixedLongToken(segment)
     }
 }
 
@@ -69,17 +75,27 @@ private fun parameterLooksToken(raw: String?): Boolean {
         return false
     }
     return raw.split('&').any { pair ->
-        val name = pair.substringBefore('=').lowercase()
-        val value = pair.substringAfter('=', "")
+        val name = decode(pair.substringBefore('=')).lowercase()
+        val value = decode(pair.substringAfter('=', ""))
         name in TOKEN_NAMES || value.contains("eyJ") || mixedLongToken(value)
     }
 }
 
 private fun mixedLongToken(value: String): Boolean {
-    if (value.length < 24 || value.contains('-')) {
+    if (value.length < 24 || hyphenSeparatedWords(value)) {
         return false
     }
     val hasLetter = value.any { it.isLetter() }
     val hasDigit = value.any { it.isDigit() }
     return hasLetter && hasDigit
 }
+
+/** Hyphen-separated words are ordinary slugs, not a mixed token. */
+private fun hyphenSeparatedWords(value: String): Boolean = value.contains('-')
+
+private fun decode(value: String): String =
+    try {
+        URLDecoder.decode(value, StandardCharsets.UTF_8)
+    } catch (_: Exception) {
+        value
+    }

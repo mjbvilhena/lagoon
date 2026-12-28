@@ -36,6 +36,11 @@ import com.mjbvilhena.lagoon.domain.item.TITLE_REQUIRED
 import com.mjbvilhena.lagoon.domain.item.UNDO
 import com.mjbvilhena.lagoon.domain.item.addNote
 import com.mjbvilhena.lagoon.domain.item.homeRow
+import com.mjbvilhena.lagoon.domain.preview.FETCH_PREVIEW
+import com.mjbvilhena.lagoon.domain.preview.PREVIEW_ASK
+import com.mjbvilhena.lagoon.domain.preview.PREVIEW_IMAGE
+import com.mjbvilhena.lagoon.domain.preview.PREVIEW_NO
+import com.mjbvilhena.lagoon.domain.preview.PREVIEW_YES
 import com.mjbvilhena.lagoon.domain.reminder.parseReminderTime
 import com.mjbvilhena.lagoon.domain.search.NOTHING_MATCHED
 import com.mjbvilhena.lagoon.domain.search.SearchPresentation
@@ -263,10 +268,28 @@ class LauncherActivity : Activity() {
             }
             content.expiry?.let { column.addView(label("Expiry")) }
             if (content.foggyPreview) {
+                column.addView(foggyPreview())
+            }
+            if (content.askEnablePreview) {
+                column.addView(label(PREVIEW_ASK, PREVIEW_ASK))
                 column.addView(
-                    View(this).apply {
-                        contentDescription = "Preview"
-                        minimumHeight = 48
+                    action(PREVIEW_YES) {
+                        vault().confirmPreview(id, Instant.now().toEpochMilli())
+                        showDetail(id)
+                    },
+                )
+                column.addView(
+                    action(PREVIEW_NO) {
+                        vault().declinePreview(id)
+                        showDetail(id)
+                    },
+                )
+            }
+            if (content.showFetchPreview) {
+                column.addView(
+                    action(FETCH_PREVIEW) {
+                        vault().fetchPreview(id, Instant.now().toEpochMilli())
+                        showDetail(id)
                     },
                 )
             }
@@ -517,6 +540,13 @@ class LauncherActivity : Activity() {
     private fun protectSensitiveWindow(protect: Boolean) {
         applyScreenshotPolicy(protect, vault().appLockEnabled())
     }
+
+    private fun foggyPreview(): View =
+        View(this).apply {
+            contentDescription = PREVIEW_IMAGE
+            minimumHeight = (168 * resources.displayMetrics.density).toInt()
+            setBackgroundColor(0xFFD5DDDB.toInt())
+        }
 
     private fun vault(): VaultSession = (application as VaultHost).vault
 

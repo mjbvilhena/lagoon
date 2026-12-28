@@ -19,6 +19,13 @@ import com.mjbvilhena.lagoon.domain.item.editItem
 import com.mjbvilhena.lagoon.domain.item.homeItems
 import com.mjbvilhena.lagoon.domain.item.setSensitive
 import com.mjbvilhena.lagoon.domain.item.trashActionAllowed
+import com.mjbvilhena.lagoon.domain.preview.MemoryPreviewChoices
+import com.mjbvilhena.lagoon.domain.preview.PreviewChoice
+import com.mjbvilhena.lagoon.domain.preview.PreviewChoices
+import com.mjbvilhena.lagoon.domain.preview.PreviewFetcher
+import com.mjbvilhena.lagoon.domain.preview.RefusingPreviewFetcher
+import com.mjbvilhena.lagoon.domain.preview.applyPreviewFetch
+import com.mjbvilhena.lagoon.domain.preview.mayFetchPreview
 import com.mjbvilhena.lagoon.domain.reminder.ReminderAlarms
 import com.mjbvilhena.lagoon.domain.reminder.ReminderSettings
 import com.mjbvilhena.lagoon.domain.reminder.ReminderTime
@@ -80,6 +87,8 @@ internal class RoomVaultSession private constructor(
     private val thisInstallPosts: () -> Boolean,
     private val writeCheckIn: (Long) -> Unit,
     appLockEnabled: Boolean,
+    private val previewFetcher: PreviewFetcher,
+    private val previewChoices: PreviewChoices,
 ) : VaultSession {
     private var store: ItemStore = initial
     private var sessionUnlocked: Boolean = unlockedSensitive
@@ -88,6 +97,7 @@ internal class RoomVaultSession private constructor(
     private val thumbnails = DerivedImageCache()
     private var quickAdd = false
     private var markedSensitiveNotice: String? = null
+    private var previewFetches = 0
 
     init {
         if (keys.phase() == VaultPhase.READY) {
@@ -112,6 +122,8 @@ internal class RoomVaultSession private constructor(
         thisInstallPosts: () -> Boolean = { true },
         writeCheckIn: (Long) -> Unit = {},
         appLockEnabled: Boolean = false,
+        previewFetcher: PreviewFetcher = RefusingPreviewFetcher,
+        previewChoices: PreviewChoices = MemoryPreviewChoices(),
     ) : this(
         source,
         keys,
@@ -127,6 +139,8 @@ internal class RoomVaultSession private constructor(
         thisInstallPosts,
         writeCheckIn,
         appLockEnabled,
+        previewFetcher,
+        previewChoices,
     )
 
     constructor(
@@ -143,6 +157,8 @@ internal class RoomVaultSession private constructor(
         thisInstallPosts: () -> Boolean = { true },
         writeCheckIn: (Long) -> Unit = {},
         appLockEnabled: Boolean = false,
+        previewFetcher: PreviewFetcher = RefusingPreviewFetcher,
+        previewChoices: PreviewChoices = MemoryPreviewChoices(),
     ) : this(
         FixedVaultStore(store),
         keys,
@@ -336,7 +352,40 @@ internal class RoomVaultSession private constructor(
 
     override fun detail(id: String): DetailContent? {
         val item = store.item(ItemId(id)) ?: return null
-        return detailContent(item, sensitiveUnlocked = sensitiveUnlocked())
+        return detailContent(
+            item,
+            sensitiveUnlocked = sensitiveUnlocked(),
+            previewChoice = previewChoices.choice(id),
+        )
+    }
+
+    override fun previewFetchCount(): Int = previewFetches
+
+    override fun confirmPreview(
+        id: String,
+        now: Long,
+    ) {
+        previewChoices.setChoice(id, PreviewChoice.CONFIRMED)
+        fetchPreview(id, now)
+    }
+
+    override fun declinePreview(id: String) {
+        previewChoices.setChoice(id, PreviewChoice.DECLINED)
+    }
+
+    override fun fetchPreview(
+        id: String,
+        now: Long,
+    ) {
+        val item = store.item(ItemId(id)) ?: return
+        val choice = previewChoices.choice(id)
+        if (!mayFetchPreview(item, choice, userRequested = true)) {
+            return
+        }
+        val url = item.sourceUrl ?: return
+        previewFetches += 1
+        val result = previewFetcher.fetch(url)
+        store.save(applyPreviewFetch(item, fetched = result.ok, now = now))
     }
 
     override fun edit(

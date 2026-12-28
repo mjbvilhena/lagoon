@@ -6,6 +6,7 @@ import com.mjbvilhena.lagoon.domain.item.ItemIds
 import com.mjbvilhena.lagoon.domain.item.ItemType
 import com.mjbvilhena.lagoon.domain.item.PersonalNote
 import com.mjbvilhena.lagoon.domain.item.createItem
+import com.mjbvilhena.lagoon.domain.preview.previewStartsFoggy
 import java.net.URI
 
 const val NOTHING_SAVED = "Nothing was saved."
@@ -129,7 +130,7 @@ private fun linkItem(
         tags = input.tags,
         sourceDomain = host,
         sendingApp = input.sendingApp?.takeIf { it.isNotBlank() },
-        foggyPreview = isTokenLooking(url),
+        foggyPreview = previewStartsFoggy(url, sensitive = false),
     )
 }
 
