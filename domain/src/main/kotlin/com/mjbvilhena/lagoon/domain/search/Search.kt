@@ -1,5 +1,7 @@
 package com.mjbvilhena.lagoon.domain.search
 
+import com.mjbvilhena.lagoon.domain.item.SENSITIVE
+
 const val NOTHING_MATCHED = "Nothing matched."
 
 const val SEARCH_MARK_START = "\u0001"
@@ -38,6 +40,7 @@ data class SearchMatch(
     val lastSavedAt: Long,
     val sensitive: Boolean,
     val inTrash: Boolean,
+    val matchedFields: Set<String> = emptySet(),
 )
 
 /** Marker characters bracket each matched word. They are not shown. */
@@ -57,6 +60,7 @@ data class SearchRow(
     val titleSpans: List<TextSpan>,
     val snippet: String,
     val snippetSpans: List<TextSpan>,
+    val sensitiveNeutral: Boolean = false,
 )
 
 sealed class SearchPresentation {
@@ -124,13 +128,23 @@ fun plainAndSpans(marked: String): Pair<String, List<TextSpan>> {
     return plain.toString() to spans
 }
 
+private val NON_TAG_FIELDS = setOf("title", "note", "body", "extracted", "ocr", "snapshot")
+
+/** A locked sensitive item is returned only when the match is on a tag and on no other field. */
+fun lockedSensitiveTagHit(match: SearchMatch): Boolean =
+    match.sensitive &&
+        "tags" in match.matchedFields &&
+        match.matchedFields.none { field -> field in NON_TAG_FIELDS }
+
 /**
  * Empty and whitespace queries follow the home list. Any other query is a search.
- * Sensitive rows and trash stay out of [SearchPresentation.Hits]. US-75 and US-37 are not this path.
+ * Trash stays out. A locked sensitive item is a tag-only neutral row. After the
+ * session unlock, a sensitive item is decorated like an ordinary item.
  */
 fun presentSearch(
     query: String,
     index: SearchIndex,
+    sensitiveUnlocked: Boolean = false,
 ): SearchPresentation {
     if (query.trim().isEmpty()) {
         return SearchPresentation.Home
@@ -142,25 +156,42 @@ fun presentSearch(
     val visible =
         index
             .match(words, SEARCH_WEIGHTS)
-            .filter { match -> !match.sensitive && !match.inTrash }
-            .sortedWith(SEARCH_ORDER)
+            .filter { match ->
+                !match.inTrash &&
+                    (
+                        !match.sensitive ||
+                            sensitiveUnlocked ||
+                            lockedSensitiveTagHit(match)
+                    )
+            }.sortedWith(SEARCH_ORDER)
     if (visible.isEmpty()) {
         return SearchPresentation.Miss
     }
     return SearchPresentation.Hits(
         visible.map { match ->
-            val marked = index.marked(match.itemId, words)
-            val title = plainAndSpans(marked.title)
-            val snippet = plainAndSpans(marked.snippet)
-            val snippetText = snippet.first.ifEmpty { title.first }
-            val snippetSpans = if (snippet.first.isEmpty()) title.second else snippet.second
-            SearchRow(
-                itemId = match.itemId,
-                title = title.first,
-                titleSpans = title.second,
-                snippet = snippetText,
-                snippetSpans = snippetSpans,
-            )
+            if (match.sensitive && !sensitiveUnlocked) {
+                SearchRow(
+                    itemId = match.itemId,
+                    title = SENSITIVE,
+                    titleSpans = emptyList(),
+                    snippet = "",
+                    snippetSpans = emptyList(),
+                    sensitiveNeutral = true,
+                )
+            } else {
+                val marked = index.marked(match.itemId, words)
+                val title = plainAndSpans(marked.title)
+                val snippet = plainAndSpans(marked.snippet)
+                val snippetText = snippet.first.ifEmpty { title.first }
+                val snippetSpans = if (snippet.first.isEmpty()) title.second else snippet.second
+                SearchRow(
+                    itemId = match.itemId,
+                    title = title.first,
+                    titleSpans = title.second,
+                    snippet = snippetText,
+                    snippetSpans = snippetSpans,
+                )
+            }
         },
     )
 }

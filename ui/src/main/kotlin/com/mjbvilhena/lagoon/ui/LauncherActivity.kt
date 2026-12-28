@@ -18,7 +18,6 @@ import android.text.SpannableString
 import android.text.TextWatcher
 import android.text.style.BackgroundColorSpan
 import android.view.View
-import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.widget.Button
 import android.widget.EditText
@@ -32,9 +31,11 @@ import com.mjbvilhena.lagoon.domain.item.Item
 import com.mjbvilhena.lagoon.domain.item.ItemType
 import com.mjbvilhena.lagoon.domain.item.NOTHING_SAVED_YET
 import com.mjbvilhena.lagoon.domain.item.PersonalNote
+import com.mjbvilhena.lagoon.domain.item.SENSITIVE
 import com.mjbvilhena.lagoon.domain.item.TITLE_REQUIRED
 import com.mjbvilhena.lagoon.domain.item.UNDO
 import com.mjbvilhena.lagoon.domain.item.addNote
+import com.mjbvilhena.lagoon.domain.item.homeRow
 import com.mjbvilhena.lagoon.domain.reminder.parseReminderTime
 import com.mjbvilhena.lagoon.domain.search.NOTHING_MATCHED
 import com.mjbvilhena.lagoon.domain.search.SearchPresentation
@@ -55,6 +56,8 @@ class LauncherActivity : Activity() {
     private var pendingDelete: String? = null
     private var repeatSnackbar = false
     private var searchQuery: String = ""
+    private var sensitiveChoice: Boolean = false
+    private var editLoadedId: String? = null
     private val confirmDelete =
         Runnable {
             finishPendingDelete()
@@ -116,6 +119,19 @@ class LauncherActivity : Activity() {
         super.onStop()
     }
 
+    override fun onResume() {
+        super.onResume()
+        if (vault().passphrasePhase() != VaultPhase.READY) {
+            return
+        }
+        when (screen) {
+            Screen.Home -> showHome()
+            Screen.Search -> showSearch()
+            Screen.Detail -> itemId?.let { showDetail(it) }
+            Screen.Edit -> Unit
+        }
+    }
+
     private fun finishRepeatSnackbar() {
         if (!repeatSnackbar) {
             return
@@ -131,8 +147,8 @@ class LauncherActivity : Activity() {
 
     private fun showHome() {
         screen = Screen.Home
-        protectSensitiveWindow(false)
         val items = vault().home()
+        protectSensitiveWindow(sensitiveTitlesShown(items))
         val column = column()
         if (items.isEmpty()) {
             column.addView(label(NOTHING_SAVED_YET))
@@ -151,7 +167,7 @@ class LauncherActivity : Activity() {
 
     private fun showSearch() {
         screen = Screen.Search
-        protectSensitiveWindow(false)
+        protectSensitiveWindow(searchShowsSensitiveTitles())
         val column = column()
         column.addView(label(SEARCH))
         val results = column()
@@ -173,13 +189,20 @@ class LauncherActivity : Activity() {
         when (val presentation = vault().search(searchQuery)) {
             SearchPresentation.Home -> {
                 val items = vault().home()
+                protectSensitiveWindow(sensitiveTitlesShown(items))
                 if (items.isEmpty()) {
                     results.addView(label(NOTHING_SAVED_YET))
                 }
                 items.forEach { item -> results.addView(row(item)) }
             }
-            SearchPresentation.Miss -> results.addView(label(NOTHING_MATCHED))
-            is SearchPresentation.Hits -> presentation.rows.forEach { row -> results.addView(hit(row)) }
+            SearchPresentation.Miss -> {
+                protectSensitiveWindow(false)
+                results.addView(label(NOTHING_MATCHED))
+            }
+            is SearchPresentation.Hits -> {
+                protectSensitiveWindow(presentation.rows.any { hit -> sensitiveTitleVisible(hit.itemId) })
+                presentation.rows.forEach { row -> results.addView(hit(row)) }
+            }
         }
     }
 
@@ -200,6 +223,7 @@ class LauncherActivity : Activity() {
         }
         screen = Screen.Detail
         itemId = id
+        editLoadedId = null
         val item = vault().item(id)
         if (item == null || item.inTrash) {
             return showHome()
@@ -249,6 +273,9 @@ class LauncherActivity : Activity() {
             column.addView(action("Edit") { showEdit(id) })
             column.addView(action("Delete") { delete(id) })
         }
+        vault().sensitiveNotice()?.let { notice ->
+            column.addView(label(notice, notice))
+        }
         setContentView(scroll(column))
     }
 
@@ -265,6 +292,11 @@ class LauncherActivity : Activity() {
         val noteFields = item.notes.map { note -> note to namedField(note.text, "Why it matters") }
         val added = namedField("", "Why it matters")
         val tags = namedField(item.tags.joinToString(", "), "Tags")
+        if (editLoadedId != id) {
+            sensitiveChoice = item.sensitive
+            editLoadedId = id
+        }
+        itemId = id
         val reminderDate = namedField(item.reminder?.date.orEmpty(), "Reminder date")
         val reminderTime =
             namedField(
@@ -276,6 +308,13 @@ class LauncherActivity : Activity() {
         noteFields.forEach { (_, field) -> column.addView(field) }
         column.addView(added)
         column.addView(tags)
+        column.addView(
+            action(SENSITIVE) {
+                sensitiveChoice = !sensitiveChoice
+            }.apply {
+                contentDescription = SENSITIVE
+            },
+        )
         column.addView(label("Reminder or expiry"))
         column.addView(reminderDate)
         column.addView(reminderTime)
@@ -311,6 +350,7 @@ class LauncherActivity : Activity() {
                     )
                 ) {
                     is EditResult.Saved -> {
+                        vault().setSensitive(id, sensitiveChoice, Instant.now().toEpochMilli())
                         val date = reminderDate.text.toString().trim()
                         val now = Instant.now().toEpochMilli()
                         if (date.isEmpty()) {
@@ -399,6 +439,14 @@ class LauncherActivity : Activity() {
     }
 
     private fun hit(row: SearchRow): Button {
+        if (row.sensitiveNeutral) {
+            val item = vault().item(row.itemId)
+            val type = item?.let { typeName(it.type) }.orEmpty()
+            val visible = listOf(SENSITIVE, "$type · $SENSITIVE").joinToString("\n")
+            return action(visible) { showDetail(row.itemId) }.apply {
+                contentDescription = SENSITIVE
+            }
+        }
         val spoken = if (row.snippet.isEmpty()) row.title else row.title + "\n" + row.snippet
         return action(spoken) { showDetail(row.itemId) }.apply {
             text = highlighted(row)
@@ -407,20 +455,36 @@ class LauncherActivity : Activity() {
     }
 
     private fun row(item: Item): Button {
-        val sensitive = item.sensitive
-        val title = if (sensitive) "Sensitive" else item.title
-        val meta = listOfNotNull(typeName(item.type), savedDate(item.lastSavedAt), sourceOf(item)).joinToString(" · ")
-        val marker =
-            when {
-                sensitive -> null
-                item.reminder != null -> "Reminder"
-                item.expiry != null -> "Expiry"
-                else -> null
-            }
-        val visible = listOfNotNull(title, meta, marker).joinToString("\n")
+        val presented =
+            homeRow(
+                item,
+                vault().sensitiveUnlocked(),
+                typeName(item.type),
+                savedDate(item.lastSavedAt),
+                sourceOf(item),
+            )
+        val meta =
+            listOfNotNull(presented.typeLabel, presented.savedDate, presented.source)
+                .joinToString(" · ")
+        val mark = if (presented.sensitiveNeutral) SENSITIVE else presented.title
+        val visible = listOfNotNull(mark, meta, presented.marker).joinToString("\n")
         return action(visible) { showDetail(item.id.value) }.apply {
-            contentDescription = if (sensitive) "Sensitive" else item.title
+            contentDescription = if (presented.sensitiveNeutral) SENSITIVE else item.title
         }
+    }
+
+    private fun sensitiveTitlesShown(items: List<Item>): Boolean = vault().sensitiveUnlocked() && items.any { it.sensitive }
+
+    private fun sensitiveTitleVisible(id: String): Boolean {
+        val item = vault().item(id) ?: return false
+        return item.sensitive && vault().sensitiveUnlocked()
+    }
+
+    private fun searchShowsSensitiveTitles(): Boolean {
+        if (!vault().sensitiveUnlocked()) {
+            return false
+        }
+        return vault().home().any { it.sensitive }
     }
 
     private fun notesFrom(
@@ -451,11 +515,7 @@ class LauncherActivity : Activity() {
     }
 
     private fun protectSensitiveWindow(protect: Boolean) {
-        if (protect) {
-            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
-        } else {
-            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        applyScreenshotPolicy(protect, vault().appLockEnabled())
     }
 
     private fun vault(): VaultSession = (application as VaultHost).vault

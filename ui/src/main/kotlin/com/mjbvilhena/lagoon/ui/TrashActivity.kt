@@ -2,7 +2,6 @@ package com.mjbvilhena.lagoon.ui
 
 import android.app.Activity
 import android.os.Bundle
-import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -26,13 +25,13 @@ class TrashActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        applyScreenshotPolicy(protectContent = true, appLockEnabled = vault().appLockEnabled())
         showList()
     }
 
     override fun onResume() {
         super.onResume()
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        applyScreenshotPolicy(protectContent = true, appLockEnabled = vault().appLockEnabled())
         if (openId == null) {
             showList()
         }

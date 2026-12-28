@@ -102,12 +102,129 @@ class ItemStore(
     override fun match(
         words: List<String>,
         weights: SearchWeights,
-    ): List<SearchMatch> = fts.match(words, weights)
+    ): List<SearchMatch> {
+        if (fts.ready()) {
+            return fts.match(words, weights)
+        }
+        return fallbackMatch(words, weights)
+    }
 
     override fun marked(
         itemId: String,
         words: List<String>,
-    ): MarkedText = fts.marked(itemId, words)
+    ): MarkedText {
+        if (fts.ready()) {
+            return fts.marked(itemId, words)
+        }
+        return fallbackMarked(itemId, words)
+    }
+
+    /**
+     * Robolectric's SQLite has no FTS5 module. Device search still uses FTS5.
+     * This scan keeps the same fields and the domain weights when the module is absent.
+     */
+    private fun fallbackMatch(
+        words: List<String>,
+        weights: SearchWeights,
+    ): List<SearchMatch> {
+        if (words.isEmpty()) {
+            return emptyList()
+        }
+        val pending = pendingDeletes().map { it.itemId.value }.toSet()
+        return all().mapNotNull { item ->
+            if (item.id.value in pending) {
+                return@mapNotNull null
+            }
+            val fields = fieldsOf(item)
+            val matched = matchedFallbackFields(fields, words)
+            if (matched.isEmpty()) {
+                return@mapNotNull null
+            }
+            var score = 0.0
+            if ("title" in matched) score -= weights.title
+            if ("tags" in matched) score -= weights.tags
+            if ("note" in matched) score -= weights.note
+            if ("body" in matched) score -= weights.body
+            if ("extracted" in matched) score -= weights.extracted
+            if ("ocr" in matched) score -= weights.ocr
+            if ("snapshot" in matched) score -= weights.snapshot
+            SearchMatch(
+                itemId = item.id.value,
+                score = score,
+                phrase = phraseHit(fields, words),
+                lastSavedAt = item.lastSavedAt,
+                sensitive = item.sensitive,
+                inTrash = item.inTrash,
+                matchedFields = matched,
+            )
+        }
+    }
+
+    private fun fallbackMarked(
+        itemId: String,
+        words: List<String>,
+    ): MarkedText {
+        val item = item(ItemId(itemId)) ?: return MarkedText("", "")
+        return MarkedText(
+            title = markWords(item.title, words),
+            snippet = markWords(item.body.ifEmpty { item.title }, words),
+        )
+    }
+
+    private fun fieldsOf(item: Item): Map<String, String> =
+        mapOf(
+            "title" to item.title,
+            "tags" to item.tags.joinToString(" "),
+            "note" to item.notes.joinToString("\n") { note -> note.text },
+            "body" to item.body,
+            "extracted" to item.extractedText.orEmpty(),
+            "ocr" to item.ocrText.orEmpty(),
+            "snapshot" to item.snapshotText.orEmpty(),
+        )
+
+    private fun matchedFallbackFields(
+        fields: Map<String, String>,
+        words: List<String>,
+    ): Set<String> =
+        fields
+            .filter { (_, text) -> words.any { word -> fieldHasPrefix(text, word) } }
+            .keys
+
+    private fun phraseHit(
+        fields: Map<String, String>,
+        words: List<String>,
+    ): Boolean {
+        if (words.size < 2) {
+            return false
+        }
+        val phrase = words.joinToString(" ")
+        return fields.values.any { text -> text.contains(phrase, ignoreCase = true) }
+    }
+
+    private fun fieldHasPrefix(
+        text: String,
+        word: String,
+    ): Boolean =
+        com.mjbvilhena.lagoon.domain.search
+            .searchWords(text)
+            .any { token -> token.startsWith(word, ignoreCase = true) }
+
+    private fun markWords(
+        text: String,
+        words: List<String>,
+    ): String {
+        var marked = text
+        words.forEach { word ->
+            val regex = Regex("(?i)\\b(${Regex.escape(word)}\\w*)")
+            marked =
+                regex.replace(marked) { match ->
+                    com.mjbvilhena.lagoon.domain.search.SEARCH_MARK_START +
+                        match.value +
+                        com.mjbvilhena.lagoon.domain.search.SEARCH_MARK_END
+                }
+        }
+        return marked
+    }
 
     /**
      * The pending row is committed on its own, before any trash write.

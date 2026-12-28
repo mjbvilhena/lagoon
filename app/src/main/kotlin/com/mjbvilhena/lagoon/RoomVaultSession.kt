@@ -1,9 +1,11 @@
 package com.mjbvilhena.lagoon
 
+import com.mjbvilhena.lagoon.data.cache.DerivedImageCache
 import com.mjbvilhena.lagoon.data.item.ItemStore
 import com.mjbvilhena.lagoon.data.reminder.MemoryReminderSettings
 import com.mjbvilhena.lagoon.data.reminder.NoOpReminderAlarms
 import com.mjbvilhena.lagoon.data.reminder.ReminderNotifier
+import com.mjbvilhena.lagoon.data.vault.MemoryAppLockSettings
 import com.mjbvilhena.lagoon.domain.item.DetailContent
 import com.mjbvilhena.lagoon.domain.item.EditResult
 import com.mjbvilhena.lagoon.domain.item.Item
@@ -15,6 +17,7 @@ import com.mjbvilhena.lagoon.domain.item.applySystemWrite
 import com.mjbvilhena.lagoon.domain.item.detailContent
 import com.mjbvilhena.lagoon.domain.item.editItem
 import com.mjbvilhena.lagoon.domain.item.homeItems
+import com.mjbvilhena.lagoon.domain.item.setSensitive
 import com.mjbvilhena.lagoon.domain.item.trashActionAllowed
 import com.mjbvilhena.lagoon.domain.reminder.ReminderAlarms
 import com.mjbvilhena.lagoon.domain.reminder.ReminderSettings
@@ -44,6 +47,9 @@ import com.mjbvilhena.lagoon.domain.share.pickerRow
 import com.mjbvilhena.lagoon.domain.share.restoreOffer
 import com.mjbvilhena.lagoon.domain.share.routeRepeat
 import com.mjbvilhena.lagoon.domain.share.updateExistingLink
+import com.mjbvilhena.lagoon.domain.topic.MemoryTopicJobs
+import com.mjbvilhena.lagoon.domain.topic.considerTopicJob
+import com.mjbvilhena.lagoon.domain.topic.markSensitiveLater
 import com.mjbvilhena.lagoon.domain.vault.FORGOTTEN_SENTENCE
 import com.mjbvilhena.lagoon.domain.vault.NO_VAULT_CREATED
 import com.mjbvilhena.lagoon.domain.vault.VaultKeySetup
@@ -69,12 +75,19 @@ internal class RoomVaultSession private constructor(
     private val reminderSettings: ReminderSettings,
     private val notifier: ReminderNotifier?,
     private val zone: () -> ZoneId,
-    private val unlockedSensitive: Boolean,
+    unlockedSensitive: Boolean,
     private val notificationsAllowed: () -> Boolean,
     private val thisInstallPosts: () -> Boolean,
     private val writeCheckIn: (Long) -> Unit,
+    appLockEnabled: Boolean,
 ) : VaultSession {
     private var store: ItemStore = initial
+    private var sessionUnlocked: Boolean = unlockedSensitive
+    private val appLock = MemoryAppLockSettings(appLockEnabled)
+    private val topicJobs = MemoryTopicJobs()
+    private val thumbnails = DerivedImageCache()
+    private var quickAdd = false
+    private var markedSensitiveNotice: String? = null
 
     init {
         if (keys.phase() == VaultPhase.READY) {
@@ -98,6 +111,7 @@ internal class RoomVaultSession private constructor(
         notificationsAllowed: () -> Boolean = { true },
         thisInstallPosts: () -> Boolean = { true },
         writeCheckIn: (Long) -> Unit = {},
+        appLockEnabled: Boolean = false,
     ) : this(
         source,
         keys,
@@ -112,6 +126,7 @@ internal class RoomVaultSession private constructor(
         notificationsAllowed,
         thisInstallPosts,
         writeCheckIn,
+        appLockEnabled,
     )
 
     constructor(
@@ -127,6 +142,7 @@ internal class RoomVaultSession private constructor(
         notificationsAllowed: () -> Boolean = { true },
         thisInstallPosts: () -> Boolean = { true },
         writeCheckIn: (Long) -> Unit = {},
+        appLockEnabled: Boolean = false,
     ) : this(
         FixedVaultStore(store),
         keys,
@@ -140,6 +156,7 @@ internal class RoomVaultSession private constructor(
         notificationsAllowed,
         thisInstallPosts,
         writeCheckIn,
+        appLockEnabled,
     )
 
     private var heldShare: ShareInput? = null
@@ -206,6 +223,7 @@ internal class RoomVaultSession private constructor(
         pendingIncoming = null
         pickerTrashed = false
         store.save(incoming)
+        afterSave(incoming)
         return ShareOutcome.Told(SAVED_TO_LAGOON)
     }
 
@@ -222,6 +240,7 @@ internal class RoomVaultSession private constructor(
         val ids = ItemIds(store.usedIds())
         val restored = restoreAcceptedShare(trashed, incoming, now, today, ids) { UUID.randomUUID().toString() }
         store.save(restored)
+        afterSave(restored)
         leaveTrash(restored, now)
         pendingIncoming = null
         restoreTargetId = null
@@ -236,6 +255,7 @@ internal class RoomVaultSession private constructor(
         pendingIncoming = null
         restoreTargetId = null
         store.save(incoming)
+        afterSave(incoming)
         return ShareOutcome.Told(SAVED_TO_LAGOON)
     }
 
@@ -254,6 +274,7 @@ internal class RoomVaultSession private constructor(
         val incoming = pendingIncoming ?: return false
         store.save(snapshot)
         store.save(incoming.copy(id = incoming.id))
+        afterSave(incoming)
         clearRepeatHold()
         return true
     }
@@ -300,7 +321,7 @@ internal class RoomVaultSession private constructor(
     }
 
     override fun search(query: String): SearchPresentation {
-        val presentation = presentSearch(query, store)
+        val presentation = presentSearch(query, store, sensitiveUnlocked = sensitiveUnlocked())
         if (presentation !is SearchPresentation.Hits) {
             return presentation
         }
@@ -330,6 +351,7 @@ internal class RoomVaultSession private constructor(
         val result = editItem(item, title, body, notes, tags, now)
         if (result is EditResult.Saved) {
             store.save(result.item)
+            afterSave(result.item)
             if (item.inTrash && !result.item.inTrash) {
                 leaveTrash(result.item, now)
             }
@@ -387,7 +409,73 @@ internal class RoomVaultSession private constructor(
         store.expireTrash(now).forEach { id -> alarms.cancel(id.value) }
     }
 
-    override fun sensitiveUnlocked(): Boolean = unlockedSensitive
+    override fun sensitiveUnlocked(): Boolean = sessionUnlocked
+
+    override fun lockSensitive() {
+        sessionUnlocked = false
+    }
+
+    override fun unlockSensitive() {
+        sessionUnlocked = true
+    }
+
+    override fun appLockEnabled(): Boolean = appLock.enabled()
+
+    override fun setAppLockEnabled(enabled: Boolean) {
+        appLock.setEnabled(enabled)
+    }
+
+    override fun setSensitive(
+        id: String,
+        sensitive: Boolean,
+        now: Long,
+    ): String? {
+        val item = store.item(ItemId(id)) ?: return null
+        val saved = setSensitive(item, sensitive, now)
+        store.save(saved)
+        afterSave(saved)
+        if (sensitive && !item.sensitive) {
+            val marked = markSensitiveLater(saved, topicJobs)
+            thumbnails.evict(id)
+            markedSensitiveNotice = marked.notice
+            return marked.notice
+        }
+        if (!sensitive) {
+            markedSensitiveNotice = null
+        }
+        return null
+    }
+
+    override fun sensitiveNotice(): String? = markedSensitiveNotice
+
+    override fun clearSensitiveNotice() {
+        markedSensitiveNotice = null
+    }
+
+    override fun quickAddOpen(): Boolean = quickAdd
+
+    override fun setQuickAddOpen(open: Boolean) {
+        quickAdd = open
+        if (!open) {
+            store.all().forEach { item -> considerTopicJob(item, topicJobs, quickAddOpen = false) }
+        }
+    }
+
+    override fun topicJobQueued(id: String): Boolean = topicJobs.queued(id)
+
+    override fun markTopicSent(id: String) {
+        topicJobs.markSent(id)
+    }
+
+    override fun cacheThumbnail(
+        id: String,
+        bytes: ByteArray,
+    ): Boolean {
+        val item = store.item(ItemId(id)) ?: return false
+        return thumbnails.put(item, bytes)
+    }
+
+    override fun thumbnailCached(id: String): Boolean = thumbnails.contains(id)
 
     override fun setReminder(
         id: String,
@@ -535,6 +623,15 @@ internal class RoomVaultSession private constructor(
         return FORGOTTEN_SENTENCE
     }
 
+    private fun afterSave(item: Item) {
+        if (!item.sensitive) {
+            considerTopicJob(item, topicJobs, quickAdd)
+        } else {
+            topicJobs.cancel(item.id.value)
+            thumbnails.evict(item.id.value)
+        }
+    }
+
     private fun leaveTrash(
         item: Item,
         now: Long,
@@ -612,11 +709,13 @@ internal class RoomVaultSession private constructor(
         val url = incoming.sourceUrl
         if (incoming.type != ItemType.LINK || url.isNullOrBlank()) {
             store.save(incoming)
+            afterSave(incoming)
             return ShareOutcome.Told(SAVED_TO_LAGOON)
         }
         return when (val route = routeRepeat(matchRepeat(store.all(), url))) {
             RepeatRoute.StoreNew -> {
                 store.save(incoming)
+                afterSave(incoming)
                 ShareOutcome.Told(SAVED_TO_LAGOON)
             }
             is RepeatRoute.UpdateOne -> applyUpdate(route.item, incoming, now, today)
@@ -656,6 +755,7 @@ internal class RoomVaultSession private constructor(
         updatedItemId = existing.id.value
         pendingPreview = null
         store.save(updated)
+        afterSave(updated)
         return ShareOutcome.Updated(existing.id.value)
     }
 

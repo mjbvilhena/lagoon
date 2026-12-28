@@ -82,7 +82,9 @@ class TrashLifecycleTest {
         val restored = unlocked.item(item.id.value)!!
         assertTrue(restored.sensitive)
         assertFalse(restored.inTrash)
-        assertTrue(unlocked.search("Gate") is SearchPresentation.Miss)
+        val locked = RoomVaultSession(store, readyTestKeys(), clock = { 5_000L }, zone = { ZoneOffset.UTC })
+        assertTrue(locked.search("Gate") is SearchPresentation.Miss)
+        assertTrue(unlocked.search("Gate") is SearchPresentation.Hits)
     }
 
     @Test

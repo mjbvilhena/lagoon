@@ -18,13 +18,17 @@ import com.mjbvilhena.lagoon.domain.vault.SETTINGS
 class SettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        applyScreenshotPolicy(protectContent = false, appLockEnabled = vault().appLockEnabled())
         show()
     }
 
     override fun onResume() {
         super.onResume()
+        applyScreenshotPolicy(protectContent = false, appLockEnabled = vault().appLockEnabled())
         show()
     }
+
+    private fun vault(): VaultSession = (application as VaultHost).vault
 
     private fun show() {
         val vault = (application as VaultHost).vault

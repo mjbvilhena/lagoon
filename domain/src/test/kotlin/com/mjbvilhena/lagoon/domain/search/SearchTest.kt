@@ -76,6 +76,49 @@ class SearchTest {
     }
 
     @Test
+    fun aLockedSensitiveTagWordReturnsTheNeutralRowAndOtherWordsReturnNothing() {
+        val tagged =
+            hit(
+                "secret",
+                score = -5.0,
+                phrase = false,
+                saved = 1L,
+                sensitive = true,
+                matchedFields = setOf("tags"),
+            )
+        val titled =
+            hit(
+                "secret",
+                score = -10.0,
+                phrase = false,
+                saved = 1L,
+                sensitive = true,
+                matchedFields = setOf("title"),
+            )
+        val tagHits = presentSearch("home", index(tagged)) as SearchPresentation.Hits
+        assertEquals(listOf("secret"), tagHits.rows.map { it.itemId })
+        assertTrue(tagHits.rows.single().sensitiveNeutral)
+        assertEquals("Sensitive", tagHits.rows.single().title)
+        assertEquals("", tagHits.rows.single().snippet)
+        assertTrue(
+            tagHits.rows
+                .single()
+                .titleSpans
+                .isEmpty(),
+        )
+        assertTrue(
+            tagHits.rows
+                .single()
+                .snippetSpans
+                .isEmpty(),
+        )
+        assertTrue(presentSearch("gate", index(titled)) is SearchPresentation.Miss)
+        val unlocked = presentSearch("gate", index(titled), sensitiveUnlocked = true) as SearchPresentation.Hits
+        assertEquals("secret", unlocked.rows.single().title)
+        assertFalse(unlocked.rows.single().sensitiveNeutral)
+    }
+
+    @Test
     fun markersBecomeSpansAndThePlainTextDropsThem() {
         val parsed = plainAndSpans("aa${SEARCH_MARK_START}boat${SEARCH_MARK_END} bb")
         assertEquals("aaboat bb", parsed.first)
@@ -97,6 +140,7 @@ class SearchTest {
         saved: Long,
         sensitive: Boolean = false,
         inTrash: Boolean = false,
+        matchedFields: Set<String> = emptySet(),
     ): SearchMatch =
         SearchMatch(
             itemId = id,
@@ -105,6 +149,7 @@ class SearchTest {
             lastSavedAt = saved,
             sensitive = sensitive,
             inTrash = inTrash,
+            matchedFields = matchedFields,
         )
 }
 
