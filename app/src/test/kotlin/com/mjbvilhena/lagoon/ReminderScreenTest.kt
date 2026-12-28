@@ -36,22 +36,25 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.time.LocalDate
+import java.time.ZoneId
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33], application = ReadyVaultApplication::class)
 class ReminderScreenTest {
     @Test
     fun settingAReminderWithoutATimeUsesTheDefaultAndAsksOnApi33() {
+        val date = futureReminderDate()
         val home = savedNote("Ferry times to the island")
         click(home, "Ferry times to the island")
         click(home, "Edit")
-        field(home, "Reminder date").setText("2026-12-21")
+        field(home, "Reminder date").setText(date)
         field(home, "Reminder time").setText("")
         click(home, "Save")
 
         val app = app()
         val item = app.vault.home().single()
-        assertEquals("2026-12-21", item.reminder?.date)
+        assertEquals(date, item.reminder?.date)
         assertEquals(9, item.reminder?.hour)
         assertEquals(0, item.reminder?.minute)
         assertEquals(9, app.vault.reminderDefault().hour)
@@ -77,7 +80,7 @@ class ReminderScreenTest {
         val home = savedNote("Gate 4B boarding")
         click(home, "Gate 4B boarding")
         click(home, "Edit")
-        field(home, "Reminder date").setText("2026-12-22")
+        field(home, "Reminder date").setText(futureReminderDate(3))
         field(home, "Reminder time").setText("14:30")
         click(home, "Save")
         grantNotifications()
@@ -95,16 +98,17 @@ class ReminderScreenTest {
 
     @Test
     fun denyingNotificationsKeepsTheDateAndSettingsShowsOff() {
+        val date = futureReminderDate(4)
         val home = savedNote("Locker note")
         click(home, "Locker note")
         click(home, "Edit")
-        field(home, "Reminder date").setText("2026-12-23")
+        field(home, "Reminder date").setText(date)
         click(home, "Save")
         shadowOf(app()).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
         shadowOf(app().getSystemService(NotificationManager::class.java)).setNotificationsEnabled(false)
 
         val item = app().vault.home().single()
-        assertEquals("2026-12-23", item.reminder?.date)
+        assertEquals(date, item.reminder?.date)
         val settings = Robolectric.buildActivity(SettingsActivity::class.java).setup().get()
         assertTrue(texts(settings).contains("Notifications"))
         assertTrue(texts(settings).contains("Off"))
@@ -126,7 +130,7 @@ class ReminderScreenTest {
 
         click(home, "Plain note")
         click(home, "Edit")
-        field(home, "Reminder date").setText("2026-12-24")
+        field(home, "Reminder date").setText(futureReminderDate(5))
         click(home, "Save")
         grantNotifications()
         val alarms = app().getSystemService(AlarmManager::class.java)
@@ -148,10 +152,11 @@ class ReminderScreenTest {
 
     @Test
     fun anOrdinaryAlarmPostsTheTitleAndATapOpensTheItem() {
+        val date = futureReminderDate()
         val home = savedNote("Ferry times to the island")
         click(home, "Ferry times to the island")
         click(home, "Edit")
-        field(home, "Reminder date").setText("2026-12-21")
+        field(home, "Reminder date").setText(date)
         click(home, "Save")
         grantNotifications()
 
@@ -166,7 +171,7 @@ class ReminderScreenTest {
             }
         val opened = Robolectric.buildActivity(LauncherActivity::class.java, tap).setup().get()
         assertTrue(texts(opened).any { it.contains("Ferry times to the island") })
-        assertTrue(texts(opened).any { it.startsWith("Reminder 2026-12-21") })
+        assertTrue(texts(opened).any { it.startsWith("Reminder $date") })
     }
 
     @Test
@@ -194,7 +199,7 @@ class ReminderScreenTest {
             )
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.cancelAll()
-        session.setReminder("lock", "2026-12-21", null, 2_000L)
+        session.setReminder("lock", futureReminderDate(), null, 2_000L)
         session.deliverReminder("lock")
         val posted = shadowOf(manager).allNotifications.single()
         assertEquals(LAGOON_REMINDER, posted.extras.getString(Notification.EXTRA_TITLE))
@@ -227,6 +232,12 @@ class ReminderScreenTest {
                 .contains("19"),
         )
     }
+
+    private fun futureReminderDate(daysAhead: Long = 2): String =
+        LocalDate
+            .now(ZoneId.systemDefault())
+            .plusDays(daysAhead)
+            .toString()
 
     private fun savedNote(title: String): LauncherActivity {
         app().vault.acceptShare(
