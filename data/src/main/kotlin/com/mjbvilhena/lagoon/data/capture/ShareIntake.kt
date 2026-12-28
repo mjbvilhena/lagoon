@@ -2,6 +2,7 @@ package com.mjbvilhena.lagoon.data.capture
 
 import android.content.Context
 import android.net.Uri
+import android.provider.OpenableColumns
 import com.mjbvilhena.lagoon.domain.share.IMAGE_BYTE_CAP
 import com.mjbvilhena.lagoon.domain.share.ShareInput
 import com.mjbvilhena.lagoon.domain.share.refusedUri
@@ -29,11 +30,38 @@ class ShareIntake(
                 image && stream != null -> measure(stream)
                 else -> input.streamSizeBytes
             }
+        val displayName =
+            input.fileDisplayName
+                ?: stream?.takeUnless { refused }?.let { displayName(it) }
         return input.copy(
             streamScheme = scheme,
             streamAuthority = authority,
             streamSizeBytes = size,
+            fileDisplayName = displayName,
         )
+    }
+
+    private fun displayName(uri: Uri): String? {
+        if (uri.scheme.equals("file", ignoreCase = true)) {
+            return null
+        }
+        return try {
+            context.contentResolver
+                .query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (!cursor.moveToFirst()) {
+                        return null
+                    }
+                    val index = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (index < 0) {
+                        null
+                    } else {
+                        cursor.getString(index)
+                    }
+                }
+        } catch (_: Exception) {
+            null
+        }
     }
 
     private fun measure(uri: Uri): Long? {

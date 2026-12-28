@@ -9,6 +9,7 @@ import com.mjbvilhena.lagoon.domain.item.EditResult
 import com.mjbvilhena.lagoon.domain.item.Item
 import com.mjbvilhena.lagoon.domain.item.ItemId
 import com.mjbvilhena.lagoon.domain.item.ItemIds
+import com.mjbvilhena.lagoon.domain.item.ItemType
 import com.mjbvilhena.lagoon.domain.item.PersonalNote
 import com.mjbvilhena.lagoon.domain.item.applySystemWrite
 import com.mjbvilhena.lagoon.domain.item.detailContent
@@ -29,10 +30,20 @@ import com.mjbvilhena.lagoon.domain.reminder.shouldPostReminder
 import com.mjbvilhena.lagoon.domain.search.SearchPresentation
 import com.mjbvilhena.lagoon.domain.search.presentSearch
 import com.mjbvilhena.lagoon.domain.share.NOTHING_SAVED
+import com.mjbvilhena.lagoon.domain.share.RepeatPreview
+import com.mjbvilhena.lagoon.domain.share.RepeatRoute
+import com.mjbvilhena.lagoon.domain.share.SAVED_BEFORE
 import com.mjbvilhena.lagoon.domain.share.SAVED_TO_LAGOON
 import com.mjbvilhena.lagoon.domain.share.ShareDecision
 import com.mjbvilhena.lagoon.domain.share.ShareInput
+import com.mjbvilhena.lagoon.domain.share.ShareOutcome
+import com.mjbvilhena.lagoon.domain.share.applyFetchedPreview
 import com.mjbvilhena.lagoon.domain.share.decideShare
+import com.mjbvilhena.lagoon.domain.share.matchRepeat
+import com.mjbvilhena.lagoon.domain.share.pickerRow
+import com.mjbvilhena.lagoon.domain.share.restoreOffer
+import com.mjbvilhena.lagoon.domain.share.routeRepeat
+import com.mjbvilhena.lagoon.domain.share.updateExistingLink
 import com.mjbvilhena.lagoon.domain.vault.FORGOTTEN_SENTENCE
 import com.mjbvilhena.lagoon.domain.vault.NO_VAULT_CREATED
 import com.mjbvilhena.lagoon.domain.vault.VaultKeySetup
@@ -45,6 +56,8 @@ import com.mjbvilhena.lagoon.ui.VaultSession
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
+import com.mjbvilhena.lagoon.domain.share.acceptRestoreOffer as restoreAcceptedShare
+import com.mjbvilhena.lagoon.domain.share.applyArrivedTitle as fillArrivedTitle
 
 internal class RoomVaultSession private constructor(
     private val source: VaultStoreSource,
@@ -132,24 +145,153 @@ internal class RoomVaultSession private constructor(
     private var heldShare: ShareInput? = null
     private var prepared = false
     private var memoryBlocked = false
+    private var pendingIncoming: Item? = null
+    private var pendingToday: String = ""
+    private var undoSnapshot: Item? = null
+    private var updatedItemId: String? = null
+    private var pendingPreview: RepeatPreview? = null
+    private var restoreTargetId: String? = null
+    private var pickerTrashed = false
 
     override fun acceptShare(
         input: ShareInput,
         now: Long,
         today: String,
-    ): String {
+    ): String =
+        when (val outcome = receiveShare(input, now, today)) {
+            is ShareOutcome.Told -> outcome.message
+            is ShareOutcome.Updated -> SAVED_BEFORE
+            is ShareOutcome.ChooseItem -> com.mjbvilhena.lagoon.domain.share.WHICH_ITEM
+            is ShareOutcome.OfferRestore -> com.mjbvilhena.lagoon.domain.item.RESTORE
+        }
+
+    override fun receiveShare(
+        input: ShareInput,
+        now: Long,
+        today: String,
+    ): ShareOutcome {
         val inspected = inspectShare(input)
         when (val decision = decide(inspected, now, today)) {
-            is ShareDecision.Refuse -> return NOTHING_SAVED
+            is ShareDecision.Refuse -> return ShareOutcome.Told(NOTHING_SAVED)
             is ShareDecision.Store -> {
                 if (keys.phase() != VaultPhase.READY) {
                     heldShare = inspected
-                    return PASSPHRASE_REQUIRED
+                    return ShareOutcome.Told(PASSPHRASE_REQUIRED)
                 }
-                store.save(decision.item)
-                return SAVED_TO_LAGOON
+                return storeIncoming(decision.item, now, today)
             }
         }
+    }
+
+    override fun chooseRepeatItem(
+        itemId: String,
+        now: Long,
+        today: String,
+    ): ShareOutcome {
+        val incoming = pendingIncoming ?: return ShareOutcome.Told(NOTHING_SAVED)
+        val chosen = store.item(ItemId(itemId)) ?: return ShareOutcome.Told(NOTHING_SAVED)
+        pendingIncoming = null
+        return if (pickerTrashed || chosen.inTrash) {
+            offerRestore(chosen, incoming, today)
+        } else {
+            applyUpdate(chosen, incoming, now, today)
+        }
+    }
+
+    override fun dismissRepeatPicker(
+        now: Long,
+        today: String,
+    ): ShareOutcome {
+        val incoming = pendingIncoming ?: return ShareOutcome.Told(NOTHING_SAVED)
+        pendingIncoming = null
+        pickerTrashed = false
+        store.save(incoming)
+        return ShareOutcome.Told(SAVED_TO_LAGOON)
+    }
+
+    override fun acceptRestoreOffer(
+        now: Long,
+        today: String,
+    ): ShareOutcome {
+        val incoming = pendingIncoming ?: return ShareOutcome.Told(NOTHING_SAVED)
+        val id = restoreTargetId ?: return ShareOutcome.Told(NOTHING_SAVED)
+        val trashed = store.item(ItemId(id)) ?: return ShareOutcome.Told(NOTHING_SAVED)
+        if (!trashed.inTrash || !trashActionAllowed(trashed, sensitiveUnlocked())) {
+            return ShareOutcome.Told(NOTHING_SAVED)
+        }
+        val ids = ItemIds(store.usedIds())
+        val restored = restoreAcceptedShare(trashed, incoming, now, today, ids) { UUID.randomUUID().toString() }
+        store.save(restored)
+        leaveTrash(restored, now)
+        pendingIncoming = null
+        restoreTargetId = null
+        return ShareOutcome.Told(SAVED_TO_LAGOON)
+    }
+
+    override fun declineRestoreOffer(
+        now: Long,
+        today: String,
+    ): ShareOutcome {
+        val incoming = pendingIncoming ?: return ShareOutcome.Told(NOTHING_SAVED)
+        pendingIncoming = null
+        restoreTargetId = null
+        store.save(incoming)
+        return ShareOutcome.Told(SAVED_TO_LAGOON)
+    }
+
+    override fun undoRepeatUpdate(): Boolean {
+        val snapshot = undoSnapshot ?: return false
+        store.save(snapshot)
+        clearRepeatHold()
+        return true
+    }
+
+    override fun keepRepeatSeparate(
+        now: Long,
+        today: String,
+    ): Boolean {
+        val snapshot = undoSnapshot ?: return false
+        val incoming = pendingIncoming ?: return false
+        store.save(snapshot)
+        store.save(incoming.copy(id = incoming.id))
+        clearRepeatHold()
+        return true
+    }
+
+    override fun closeRepeatSnackbar(now: Long) {
+        val id = updatedItemId
+        val preview = pendingPreview
+        clearRepeatHold()
+        if (id == null || preview == null) {
+            return
+        }
+        val current = store.item(ItemId(id)) ?: return
+        store.save(applyFetchedPreview(current, preview, now))
+    }
+
+    override fun supplyRepeatPreview(
+        preview: RepeatPreview,
+        now: Long,
+    ) {
+        if (updatedItemId != null && undoSnapshot != null) {
+            pendingPreview = preview
+            return
+        }
+        val id = updatedItemId ?: return
+        val current = store.item(ItemId(id)) ?: return
+        store.save(applyFetchedPreview(current, preview, now))
+    }
+
+    override fun repeatSnackbarOpen(): Boolean = undoSnapshot != null
+
+    override fun applyArrivedTitle(
+        id: String,
+        now: Long,
+        pageTitle: String?,
+        fileName: String?,
+    ) {
+        val item = store.item(ItemId(id)) ?: return
+        store.save(fillArrivedTitle(item, now, pageTitle, fileName))
     }
 
     override fun home(): List<Item> {
@@ -454,12 +596,95 @@ internal class RoomVaultSession private constructor(
                 .atZone(ZoneId.systemDefault())
                 .toLocalDate()
                 .toString()
-        val decision = decide(inspectShare(pending), now, today)
-        return if (decision is ShareDecision.Store) {
-            store.save(decision.item)
-            SAVED_TO_LAGOON
-        } else {
-            NOTHING_SAVED
+        return when (val outcome = receiveShare(pending, now, today)) {
+            is ShareOutcome.Told -> outcome.message
+            is ShareOutcome.Updated -> SAVED_BEFORE
+            is ShareOutcome.ChooseItem -> com.mjbvilhena.lagoon.domain.share.WHICH_ITEM
+            is ShareOutcome.OfferRestore -> com.mjbvilhena.lagoon.domain.item.RESTORE
         }
     }
+
+    private fun storeIncoming(
+        incoming: Item,
+        now: Long,
+        today: String,
+    ): ShareOutcome {
+        val url = incoming.sourceUrl
+        if (incoming.type != ItemType.LINK || url.isNullOrBlank()) {
+            store.save(incoming)
+            return ShareOutcome.Told(SAVED_TO_LAGOON)
+        }
+        return when (val route = routeRepeat(matchRepeat(store.all(), url))) {
+            RepeatRoute.StoreNew -> {
+                store.save(incoming)
+                ShareOutcome.Told(SAVED_TO_LAGOON)
+            }
+            is RepeatRoute.UpdateOne -> applyUpdate(route.item, incoming, now, today)
+            is RepeatRoute.PickLive -> {
+                pendingIncoming = incoming
+                pendingToday = today
+                pickerTrashed = false
+                ShareOutcome.ChooseItem(
+                    rows = route.items.map { pickerRow(it, sensitiveUnlocked(), typeLabel(it.type)) },
+                    trashed = false,
+                )
+            }
+            is RepeatRoute.OfferRestore -> offerRestore(route.item, incoming, today)
+            is RepeatRoute.PickTrashed -> {
+                pendingIncoming = incoming
+                pendingToday = today
+                pickerTrashed = true
+                ShareOutcome.ChooseItem(
+                    rows = route.items.map { pickerRow(it, sensitiveUnlocked(), typeLabel(it.type)) },
+                    trashed = true,
+                )
+            }
+        }
+    }
+
+    private fun applyUpdate(
+        existing: Item,
+        incoming: Item,
+        now: Long,
+        today: String,
+    ): ShareOutcome {
+        val ids = ItemIds(store.usedIds())
+        val updated = updateExistingLink(existing, incoming, now, today, ids) { UUID.randomUUID().toString() }
+        undoSnapshot = existing
+        pendingIncoming = incoming
+        pendingToday = today
+        updatedItemId = existing.id.value
+        pendingPreview = null
+        store.save(updated)
+        return ShareOutcome.Updated(existing.id.value)
+    }
+
+    private fun offerRestore(
+        trashed: Item,
+        incoming: Item,
+        today: String,
+    ): ShareOutcome {
+        pendingIncoming = incoming
+        pendingToday = today
+        restoreTargetId = trashed.id.value
+        pickerTrashed = false
+        return ShareOutcome.OfferRestore(restoreOffer(trashed, sensitiveUnlocked()))
+    }
+
+    private fun clearRepeatHold() {
+        undoSnapshot = null
+        pendingIncoming = null
+        updatedItemId = null
+        pendingPreview = null
+        restoreTargetId = null
+        pickerTrashed = false
+    }
+
+    private fun typeLabel(type: ItemType): String =
+        when (type) {
+            ItemType.LINK -> "Link"
+            ItemType.NOTE -> "Note"
+            ItemType.IMAGE -> "Image"
+            ItemType.PDF -> "PDF"
+        }
 }

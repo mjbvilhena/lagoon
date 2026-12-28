@@ -6,7 +6,9 @@ import com.mjbvilhena.lagoon.domain.item.Item
 import com.mjbvilhena.lagoon.domain.item.PersonalNote
 import com.mjbvilhena.lagoon.domain.reminder.ReminderTime
 import com.mjbvilhena.lagoon.domain.search.SearchPresentation
+import com.mjbvilhena.lagoon.domain.share.RepeatPreview
 import com.mjbvilhena.lagoon.domain.share.ShareInput
+import com.mjbvilhena.lagoon.domain.share.ShareOutcome
 import com.mjbvilhena.lagoon.domain.vault.VaultPhase
 
 interface VaultHost {
@@ -19,6 +21,56 @@ interface VaultSession {
         now: Long,
         today: String,
     ): String
+
+    fun receiveShare(
+        input: ShareInput,
+        now: Long,
+        today: String,
+    ): ShareOutcome = ShareOutcome.Told(acceptShare(input, now, today))
+
+    fun chooseRepeatItem(
+        itemId: String,
+        now: Long,
+        today: String,
+    ): ShareOutcome = ShareOutcome.Told("")
+
+    fun dismissRepeatPicker(
+        now: Long,
+        today: String,
+    ): ShareOutcome = ShareOutcome.Told("")
+
+    fun acceptRestoreOffer(
+        now: Long,
+        today: String,
+    ): ShareOutcome = ShareOutcome.Told("")
+
+    fun declineRestoreOffer(
+        now: Long,
+        today: String,
+    ): ShareOutcome = ShareOutcome.Told("")
+
+    fun undoRepeatUpdate(): Boolean = false
+
+    fun keepRepeatSeparate(
+        now: Long,
+        today: String,
+    ): Boolean = false
+
+    fun closeRepeatSnackbar(now: Long) = Unit
+
+    fun supplyRepeatPreview(
+        preview: RepeatPreview,
+        now: Long,
+    ) = Unit
+
+    fun repeatSnackbarOpen(): Boolean = false
+
+    fun applyArrivedTitle(
+        id: String,
+        now: Long,
+        pageTitle: String? = null,
+        fileName: String? = null,
+    ) = Unit
 
     fun home(): List<Item>
 

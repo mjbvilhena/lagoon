@@ -194,6 +194,34 @@ class ShareCaptureTest {
     }
 
     @Test
+    fun aFileNameIsTheTitleIncludingItsExtension() {
+        val saved =
+            store(
+                mimeType = "image/jpeg",
+                size = 12L,
+                fileDisplayName = "harbour-shot.jpg",
+            ) as ShareDecision.Store
+        assertEquals(ItemType.IMAGE, saved.item.type)
+        assertEquals("harbour-shot.jpg", saved.item.title)
+        val long = "b".repeat(130) + ".png"
+        val capped =
+            store(
+                mimeType = "application/pdf",
+                fileDisplayName = long,
+            ) as ShareDecision.Store
+        assertEquals(ItemType.PDF, capped.item.type)
+        assertEquals(long.take(120), capped.item.title)
+        val subject =
+            store(
+                mimeType = "image/png",
+                size = 8L,
+                subject = "Receipt",
+                fileDisplayName = "img.png",
+            ) as ShareDecision.Store
+        assertEquals("Receipt", subject.item.title)
+    }
+
+    @Test
     fun theSendingAppIsKeptWhenThePlatformReportsIt() {
         val saved = store(text = "https://example.com/a", sendingApp = "Messages") as ShareDecision.Store
         assertEquals("Messages", saved.item.sendingApp)
@@ -208,6 +236,7 @@ class ShareCaptureTest {
         authority: String? = null,
         size: Long? = null,
         sendingApp: String? = null,
+        fileDisplayName: String? = null,
     ): ShareDecision {
         val draws = ArrayDeque(listOf("note", "item", "note-2", "item-2"))
         return decideShare(
@@ -224,6 +253,7 @@ class ShareCaptureTest {
                         "com.mjbvilhena.lagoon.fileprovider",
                         "com.mjbvilhena.lagoon.debug.fileprovider",
                     ),
+                fileDisplayName = fileDisplayName,
             ),
             ItemIds(),
             now = 1_000L,

@@ -1,5 +1,6 @@
 package com.mjbvilhena.lagoon.domain.share
 
+import com.mjbvilhena.lagoon.domain.item.AttachmentRef
 import com.mjbvilhena.lagoon.domain.item.Item
 import com.mjbvilhena.lagoon.domain.item.ItemIds
 import com.mjbvilhena.lagoon.domain.item.ItemType
@@ -25,6 +26,9 @@ data class ShareInput(
     val sendingApp: String?,
     val ownFileProviderAuthorities: Set<String>,
     val streamUri: String? = null,
+    val typedTitle: String? = null,
+    val fileDisplayName: String? = null,
+    val tags: List<String> = emptyList(),
 )
 
 sealed class ShareDecision {
@@ -62,6 +66,7 @@ fun decideShare(
     if (text != null && text.isNotBlank() && input.mimeType?.startsWith("text/") != false) {
         return ShareDecision.Store(noteItem(input, text, ids, now, draw))
     }
+    fileItem(input, ids, now, draw)?.let { return ShareDecision.Store(it) }
     return ShareDecision.Refuse
 }
 
@@ -109,14 +114,67 @@ private fun linkItem(
     return createItem(
         ids = ids,
         type = ItemType.LINK,
-        title = linkTitle(input.subject, leftover, url),
+        title =
+            fillTitle(
+                subject = input.subject,
+                typedTitle = input.typedTitle,
+                leftover = leftover,
+                url = url,
+            ),
         body = "",
         now = now,
         draw = draw,
         sourceUrl = url,
         notes = listOfNotNull(note),
+        tags = input.tags,
         sourceDomain = host,
         sendingApp = input.sendingApp?.takeIf { it.isNotBlank() },
+        foggyPreview = isTokenLooking(url),
+    )
+}
+
+private fun fileItem(
+    input: ShareInput,
+    ids: ItemIds,
+    now: Long,
+    draw: () -> String,
+): Item? {
+    val mime = input.mimeType ?: return null
+    val type =
+        when {
+            mime.startsWith("image/") -> ItemType.IMAGE
+            mime == "application/pdf" -> ItemType.PDF
+            else -> return null
+        }
+    val title =
+        fillTitle(
+            subject = input.subject,
+            typedTitle = input.typedTitle,
+            fileName = input.fileDisplayName,
+        )
+    if (title.isEmpty()) {
+        return null
+    }
+    return createItem(
+        ids = ids,
+        type = type,
+        title = title,
+        body = "",
+        now = now,
+        draw = draw,
+        tags = input.tags,
+        sendingApp = input.sendingApp?.takeIf { it.isNotBlank() },
+        attachments =
+            listOf(
+                AttachmentRef(
+                    id = ids.allocate(draw).value,
+                    displayName =
+                        input.fileDisplayName
+                            ?.trim()
+                            .orEmpty()
+                            .ifEmpty { title },
+                ),
+            ),
     )
 }
 
@@ -159,25 +217,9 @@ internal fun linkTitle(
     subject: String?,
     leftover: String?,
     url: String,
-): String {
-    val supplied = subject?.trim()?.takeIf { it.isNotEmpty() }
-    if (supplied != null) {
-        return supplied
-    }
-    val line =
-        leftover
-            ?.lineSequence()
-            ?.firstOrNull()
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-    if (line != null) {
-        return line.take(120)
-    }
-    val parsed = URI(url)
-    val host = parsed.host.orEmpty()
-    if (isTokenLooking(url)) {
-        return host
-    }
-    val path = parsed.path.orEmpty().trimEnd('/')
-    return if (path.isEmpty()) host else host + path
-}
+): String =
+    fillTitle(
+        subject = subject,
+        leftover = leftover,
+        url = url,
+    )
