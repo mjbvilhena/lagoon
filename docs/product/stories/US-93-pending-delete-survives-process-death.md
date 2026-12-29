@@ -26,9 +26,9 @@ Finish a delete after the process dies.
 
 ## Decisions
 
-mjbvilhena decided on 2026-11-28 at 07:11 GMT. He typed "1-5 approved as recommended". For this story that is item 5. If the app is killed while the undo snackbar is still showing, the delete still completes on the next launch. This is a decision. It is not whole-story approval. US-93 stays Draft. Not approved. Item 1 of that same sentence is the security criterion in the scenario below. It is not whole-story approval.
+If the app is killed while the undo snackbar is still showing, the delete still completes on the next launch.
 
-Decision (mjbvilhena, 2026-11-28): the pending delete is local and does not sync; after a kill during the undo snackbar, the 30-day trash clock starts when the delete completes on the next launch. He typed "I'm ok with your recommendation" on 2026-11-28 at 07:22 GMT. This is a decision. It is not whole-story approval. US-93 stays Draft. Not approved.
+Decision (mjbvilhena, 2026-11-28): the pending delete is local and does not sync; after a kill during the undo snackbar, the 30-day trash clock starts when the delete completes on the next launch.
 
 ## Acceptance criteria
 

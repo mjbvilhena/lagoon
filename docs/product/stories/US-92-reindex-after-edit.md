@@ -26,7 +26,7 @@ Re-index an item after an edit.
 
 ## Decisions
 
-mjbvilhena decided on 2026-11-28 at 07:11 GMT. He typed "1-5 approved as recommended". For this story that is item 2. Sensitive items are re-indexed after an edit too. US-75 governs what a locked search shows. This is a decision. It is not whole-story approval. US-92 stays Draft. Not approved.
+Sensitive items are re-indexed after an edit too. US-75 governs what a locked search shows.
 
 ## Acceptance criteria
 
