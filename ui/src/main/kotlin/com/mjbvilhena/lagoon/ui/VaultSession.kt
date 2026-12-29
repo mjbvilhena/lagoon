@@ -78,6 +78,20 @@ interface VaultSession {
 
     fun detail(id: String): DetailContent?
 
+    fun previewFetchCount(): Int = 0
+
+    fun confirmPreview(
+        id: String,
+        now: Long,
+    ) = Unit
+
+    fun declinePreview(id: String) = Unit
+
+    fun fetchPreview(
+        id: String,
+        now: Long,
+    ) = Unit
+
     fun edit(
         id: String,
         title: String,

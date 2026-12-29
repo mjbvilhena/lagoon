@@ -12,6 +12,8 @@ import com.mjbvilhena.lagoon.data.crypto.AndroidVaultWrap
 import com.mjbvilhena.lagoon.data.crypto.Argon2RootDeriver
 import com.mjbvilhena.lagoon.data.crypto.AssetCommonPasswords
 import com.mjbvilhena.lagoon.data.crypto.FileVaultKeyStore
+import com.mjbvilhena.lagoon.data.preview.SafePreviewFetch
+import com.mjbvilhena.lagoon.data.preview.SharedPreviewChoices
 import com.mjbvilhena.lagoon.data.reminder.AndroidReminderAlarms
 import com.mjbvilhena.lagoon.data.reminder.ReminderHost
 import com.mjbvilhena.lagoon.data.reminder.ReminderNotifier
@@ -120,6 +122,8 @@ open class LagoonApplication :
             writeCheckIn = { now ->
                 presence.writeCheckIn(now, keys.phase() == VaultPhase.READY)
             },
+            previewFetcher = SafePreviewFetch(),
+            previewChoices = SharedPreviewChoices(this),
         )
     }
 

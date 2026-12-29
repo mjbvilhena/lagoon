@@ -1,5 +1,9 @@
 package com.mjbvilhena.lagoon.domain.item
 
+import com.mjbvilhena.lagoon.domain.preview.PreviewChoice
+import com.mjbvilhena.lagoon.domain.preview.askEnablePreview
+import com.mjbvilhena.lagoon.domain.preview.showFetchPreview
+
 const val NOTHING_SAVED_YET = "Nothing is saved yet."
 
 const val TITLE_REQUIRED = "A title is required."
@@ -28,12 +32,15 @@ data class DetailContent(
     val reminder: LocalSchedule? = null,
     val expiry: LocalSchedule? = null,
     val foggyPreview: Boolean = false,
+    val askEnablePreview: Boolean = false,
+    val showFetchPreview: Boolean = false,
 )
 
 /** A locked sensitive item shows none of its stored fields. Unlock is US-37. */
 fun detailContent(
     item: Item,
     sensitiveUnlocked: Boolean,
+    previewChoice: PreviewChoice = PreviewChoice.UNANSWERED,
 ): DetailContent {
     if (item.sensitive && !sensitiveUnlocked) {
         return DetailContent(shown = false)
@@ -54,6 +61,8 @@ fun detailContent(
         reminder = item.reminder,
         expiry = item.expiry,
         foggyPreview = item.foggyPreview,
+        askEnablePreview = askEnablePreview(item, previewChoice),
+        showFetchPreview = showFetchPreview(item, previewChoice),
     )
 }
 
