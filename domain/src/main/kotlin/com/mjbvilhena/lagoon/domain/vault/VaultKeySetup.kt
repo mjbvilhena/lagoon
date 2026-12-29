@@ -87,6 +87,8 @@ class VaultKeySetup(
         }
     }
 
+    fun storedHeader(): VaultHeader? = store.read()?.header
+
     private fun softwareWrap(): Boolean {
         val info = wrapper.current() ?: return false
         return !info.hardwareBacked

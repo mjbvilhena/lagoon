@@ -27,4 +27,8 @@ plugins {
 
 subprojects {
     apply(plugin = "org.jlleitschuh.gradle.ktlint")
+    configurations.configureEach {
+        exclude(group = "com.google.android.gms", module = "play-services-mlkit-text-recognition")
+        resolutionStrategy.force("org.bouncycastle:bcprov-jdk15to18:1.85")
+    }
 }

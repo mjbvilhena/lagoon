@@ -120,6 +120,15 @@ class TrashActivity : Activity() {
                 column.addView(label(source))
             }
             content.ocrText?.let { column.addView(label(it)) }
+            when (content.ocrStatus) {
+                com.mjbvilhena.lagoon.domain.ocr.OcrStatus.PENDING ->
+                    column.addView(label(com.mjbvilhena.lagoon.domain.ocr.OCR_PENDING))
+                com.mjbvilhena.lagoon.domain.ocr.OcrStatus.FAILED ->
+                    column.addView(label(com.mjbvilhena.lagoon.domain.ocr.OCR_FAILED))
+                com.mjbvilhena.lagoon.domain.ocr.OcrStatus.NOT_RECOGNIZED ->
+                    column.addView(label(com.mjbvilhena.lagoon.domain.ocr.OCR_NOT_RECOGNIZED))
+                else -> Unit
+            }
             content.snapshotText?.let { column.addView(label(it)) }
             content.reminder?.let { reminder ->
                 column.addView(label("Reminder ${reminder.date} ${"%02d:%02d".format(reminder.hour, reminder.minute)}"))

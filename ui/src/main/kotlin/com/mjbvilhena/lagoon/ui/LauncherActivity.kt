@@ -262,6 +262,22 @@ class LauncherActivity : Activity() {
                 column.addView(selectable(text))
                 column.addView(action(COPY) { copyText(text) })
             }
+            when (content.ocrStatus) {
+                com.mjbvilhena.lagoon.domain.ocr.OcrStatus.PENDING ->
+                    column.addView(label(com.mjbvilhena.lagoon.domain.ocr.OCR_PENDING))
+                com.mjbvilhena.lagoon.domain.ocr.OcrStatus.FAILED -> {
+                    column.addView(label(com.mjbvilhena.lagoon.domain.ocr.OCR_FAILED))
+                    column.addView(
+                        action(com.mjbvilhena.lagoon.domain.ocr.OCR_RETRY) {
+                            vault().retryOcr(id)
+                            showDetail(id)
+                        },
+                    )
+                }
+                com.mjbvilhena.lagoon.domain.ocr.OcrStatus.NOT_RECOGNIZED ->
+                    column.addView(label(com.mjbvilhena.lagoon.domain.ocr.OCR_NOT_RECOGNIZED))
+                else -> Unit
+            }
             content.snapshotText?.let { column.addView(label(it)) }
             content.reminder?.let { reminder ->
                 column.addView(label("Reminder ${reminder.date} ${"%02d:%02d".format(reminder.hour, reminder.minute)}"))

@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission
+        android:name="android.permission.FOREGROUND_SERVICE"
+        tools:node="remove" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -22,6 +25,11 @@
         android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
         android:usesCleartextTraffic="false"
         tools:targetApi="31">
+
+        <service
+            android:name="com.mjbvilhena.lagoon.data.ocr.PdfOcrService"
+            android:exported="false"
+            android:isolatedProcess="true" />
 
         <activity
             android:name="com.mjbvilhena.lagoon.ui.LauncherActivity"

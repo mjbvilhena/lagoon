@@ -83,6 +83,23 @@ class ShareIntakeTest {
     }
 
     @Test
+    fun readBytesRefusesAFileUriAndLagoonsOwnFileProviderWithoutOpening() {
+        BytesProvider.payload = "secret-image".toByteArray()
+        assertEquals(null, intake.readBytes("file:///tmp/secret.jpg", "image/jpeg"))
+        assertTrue(!BytesProvider.opened)
+        assertEquals(
+            null,
+            intake.readBytes(
+                "content://com.mjbvilhena.lagoon.fileprovider/cache/photo.jpg",
+                "image/jpeg",
+            ),
+        )
+        assertTrue(!BytesProvider.opened)
+        val kept = intake.readBytes("content://test.bytes/photo.jpg", "image/jpeg")
+        assertTrue(kept.contentEquals("secret-image".toByteArray()))
+    }
+
+    @Test
     fun anImageAtTheCapIsMeasuredAndIsNotOverTheCap() {
         BytesProvider.payload = ByteArray(IMAGE_BYTE_CAP.toInt()) { 3 }
         val resolved =
