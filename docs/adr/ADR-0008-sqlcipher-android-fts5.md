@@ -4,7 +4,7 @@
 
 Accepted. Approved by mjbvilhena on 2026-11-28.
 
-On 2026-11-28 at 05:01 GMT, mjbvilhena typed "E1-E6 approved as recommended". That accepts the six answers recorded under Open questions. It does not accept the specification amendment. This record does not change the Accepted status of ADR-0006. It does not edit ADR-0006. It does not change any story status.
+The six answers recorded under Open questions are accepted. Approved by mjbvilhena on 2026-11-28. That acceptance does not accept the specification amendment. This record does not change the Accepted status of ADR-0006. It does not edit ADR-0006. It does not change any story status.
 
 ## Context
 
@@ -59,14 +59,14 @@ Default: a new on-device vault database uses this same artifact, this tokenizer,
 
 ## Open questions
 
-mjbvilhena answered these six questions on 2026-11-28 at 05:01 GMT with "E1-E6 approved as recommended". Each answer is recorded against its question.
+Each answer is recorded against its question. Approved by mjbvilhena on 2026-11-28.
 
 1. Do you want the vault database library to be `net.zetetic:sqlcipher-android` version 4.6.1, the version the spike ran, and to leave Maven's listed release 4.20.0 unused until the same API 26 emulator and arm64 phone checks pass on it? E1: use `net.zetetic:sqlcipher-android` 4.6.1, and keep 4.20.0 unused until it passes the same API 26 emulator and arm64 phone checks. Approved by mjbvilhena on 2026-11-28.
 2. Do you accept the Community Edition licence in the `LICENSE` file at `sqlcipher-android` tag `v4.6.1` (3-clause BSD, copyright 2008–2023 ZETETIC LLC) for the Lagoon app, and where should a person be able to read that notice? E2: accept the Community Edition 3-clause BSD licence (ZETETIC LLC). The notice must be readable on an open-source licences screen in Settings. That screen is a follow-up and is not built here. Approved by mjbvilhena on 2026-11-28.
 3. Do you accept the spike size as the size evidence we have: the CI spike APK is 22,563,778 bytes (about 22.6 MB), 20,188,847 bytes larger than the master debug app APK of 2,374,931 bytes? The product app was not rebuilt with this library, and an arm64-only product APK was not measured. E3: accept the spike size evidence for now (spike APK 22,563,778 bytes, 20,188,847 bytes larger than the master debug APK), and measure the real app's size when the US-35 vault key is built. Approved by mjbvilhena on 2026-11-28.
 4. Do you accept the 16 KB page-size evidence we have: each `libsqlcipher.so` in the 4.6.1 AAR has PT_LOAD alignment 16384? The spike did not record the phone's page size. E4: accept the 16 KB page-size evidence (PT_LOAD alignment 16384 in each `libsqlcipher.so`). Approved by mjbvilhena on 2026-11-28.
 5. Do you accept the dependency-scan status we have: on master `57d39eb` the Dependency scan job succeeded after resolving the spike release classpath, and there is no vulnerability-exception file? `:app` and `:data` do not declare this library yet, and the job log does not include the OSV report. E5: accept the dependency-scan status (green on master `57d39eb`, with no vulnerability-exception file). Approved by mjbvilhena on 2026-11-28.
-6. Do you accept that vault full-text search uses the SQLite bundled inside this SQLCipher library, opened later by Room, and that Room's own bundled SQLite is not the encrypted database? The data module today is Room 2.7.2. The specification still says FTS5 needs Room 3 with the bundled SQLite driver. This record does not change that sentence. E6: accept that vault full-text search uses the SQLite bundled inside SQLCipher, opened by Room, and not Room's bundled SQLite. This answer depends on a separate specification amendment, because the spec says FTS5 needs Room 3 with the bundled driver. That amendment is Proposed. This line does not approve it. Approved by mjbvilhena on 2026-11-28. Amendment approved by mjbvilhena on 2026-11-28. mjbvilhena typed "Approve PR 32" at 08:58 GMT. The live specification sentence is "FTS5 comes from SQLCipher's bundled SQLite, which Room opens." The 05:01 words above stay.
+6. Do you accept that vault full-text search uses the SQLite bundled inside this SQLCipher library, opened later by Room, and that Room's own bundled SQLite is not the encrypted database? The data module today is Room 2.7.2. The specification still says FTS5 needs Room 3 with the bundled SQLite driver. This record does not change that sentence. E6: accept that vault full-text search uses the SQLite bundled inside SQLCipher, opened by Room, and not Room's bundled SQLite. This answer depends on a separate specification amendment, because the spec says FTS5 needs Room 3 with the bundled driver. That amendment is Proposed. This line does not approve it. Approved by mjbvilhena on 2026-11-28. Amendment approved by mjbvilhena on 2026-11-28. The live specification sentence is "FTS5 comes from SQLCipher's bundled SQLite, which Room opens."
 
 ## Compliance
 

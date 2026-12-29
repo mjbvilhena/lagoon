@@ -11,15 +11,15 @@ This file plans tests. It does not add test code. `sdlc-test-writer` and `sdlc-e
 | Field | Value |
 | --- | --- |
 | Subject | v1 vault: E1–E9 and E11. E10 is out of scope. |
-| Framework | A Gradle project is in the tree for the US-80 slice. `settings.gradle.kts` includes `:domain`, `:data`, `:ui`, and `:app`. Status-only update. mjbvilhena said on 2026-11-10 that this needs no approval. US-25 names local JVM tests plus Robolectric for the one Compose screen it requires. Domain tests are JVM tests with fake ports (`docs/layers/domain/LAYER.md`). Data tests cover search ranking and ciphertext packaging without a live Drive call (`docs/layers/data/LAYER.md`, US-25). CI is `.github/workflows/qa.yml`. Build and test runs the real Gradle tasks because `settings.gradle.kts` is in the tree. Build and test, Android lint, and Kotlin style still succeed when `settings.gradle` and `settings.gradle.kts` are absent. `CodeQL` fails on that path and produces no SARIF. |
+| Framework | A Gradle project is in the tree for the US-80 slice. `settings.gradle.kts` includes `:domain`, `:data`, `:ui`, and `:app`. Status-only update. US-25 names local JVM tests plus Robolectric for the one Compose screen it requires. Domain tests are JVM tests with fake ports (`docs/layers/domain/LAYER.md`). Data tests cover search ranking and ciphertext packaging without a live Drive call (`docs/layers/data/LAYER.md`, US-25). CI is `.github/workflows/qa.yml`. Build and test runs the real Gradle tasks because `settings.gradle.kts` is in the tree. Build and test, Android lint, and Kotlin style still succeed when `settings.gradle` and `settings.gradle.kts` are absent. `CodeQL` fails on that path and produces no SARIF. |
 | Related DoD | `feature`, `user story`, `ui change`, `security change`, `pr`. Those are implement and verify gates. This plan does not mark them Done. |
 
 Definition of Done checks that were read, and what they still require after this plan:
 
 | DoD | What this plan covers | What stays open until implementation |
 | --- | --- | --- |
-| `user story` | Each planned row names a Must scenario or says out of scope. | No story is Done. The US-80 release-manifest test is in the tree. That test does not mark a story Done. Status-only update. mjbvilhena said on 2026-11-10 that this needs no approval. |
-| `feature` | Risk rows include a failure path where the story has one. | Must AC are not met in a build. The US-80 release-manifest allowlist is in the build and covered by unit tests. US-80 is not Done. Status-only update. mjbvilhena said on 2026-11-10 that this needs no approval. |
+| `user story` | Each planned row names a Must scenario or says out of scope. | No story is Done. The US-80 release-manifest test is in the tree. That test does not mark a story Done. Status-only update. |
+| `feature` | Risk rows include a failure path where the story has one. | Must AC are not met in a build. The US-80 release-manifest allowlist is in the build and covered by unit tests. US-80 is not Done. Status-only update. |
 | `ui change` | Compose rows name accessible names, keyboard, reduced motion, and no color-only meaning. | The checklist runs on implemented screens. No conformance claim. |
 | `security change` | Crypto, sync, and sensitive-item rows name the fail-closed result. | A security review of a diff is verify-time. |
 | `pr` | The pull request that adds this file is docs. It does not claim the product is tested. | Review and green CI are the PR gate for that pull request. |
@@ -32,7 +32,7 @@ Definition of Done checks that were read, and what they still require after this
 
 ### Runner
 
-The US-80 unit test is `app/src/test/kotlin/com/mjbvilhena/lagoon/ReleaseManifestAllowlistTest.kt`. The app module test dependency is `junit:junit:4.13.2`. Status-only update. mjbvilhena said on 2026-11-10 that this needs no approval. This plan does not switch stacks and does not add Playwright, Cypress, or a browser runner. The app is Android.
+The US-80 unit test is `app/src/test/kotlin/com/mjbvilhena/lagoon/ReleaseManifestAllowlistTest.kt`. The app module test dependency is `junit:junit:4.13.2`. Status-only update. This plan does not switch stacks and does not add Playwright, Cypress, or a browser runner. The app is Android.
 
 | Level | Runner the stories already name | When |
 | --- | --- | --- |
@@ -285,7 +285,7 @@ The Robolectric test `j9SetsAPassphraseAndRejectsAWeakOne` passed. The deriver i
 
 ### J-13: Search the encrypted vault after an edit
 
-Approved by mjbvilhena on 2026-11-28. He typed "Approved 1, 2, 3 and 6" at 09:54 GMT. Decision 6 includes this journey. It is passing. `EncryptedSearchDeviceTest` and `SearchScreenTest` covered these steps on 2026-12-05. The encrypted steps ran on an API 30 x86_64 AOSP ATD emulator with TCG. That emulator is not the API 26 google_apis image and not the samsung SM-S911B. The journeys-in-scope cell above still names J-1 through J-12. J-13 is an additional journey. It touches search on ciphertext.
+Approved by mjbvilhena on 2026-11-28. Decision 6 includes this journey. It is passing. `EncryptedSearchDeviceTest` and `SearchScreenTest` covered these steps on 2026-12-05. The encrypted steps ran on an API 30 x86_64 AOSP ATD emulator with TCG. That emulator is not the API 26 google_apis image and not the samsung SM-S911B. The journeys-in-scope cell above still names J-1 through J-12. J-13 is an additional journey. It touches search on ciphertext.
 
 - **Actor:** Miguel. Precondition: the vault key exists and the item is ordinary. The database is the encrypted vault.
 - **Steps:** Open Search. Enter a word from the title. Edit the item so that word is removed, another word is added, and a third word stays. Search each of those words.
@@ -319,7 +319,7 @@ Visual snapshot farms, load tests, a live Drive tenant, Play Store review, and E
 
 Amendment approved by mjbvilhena on 2026-11-06. TP-33 through TP-36 are approved additions. They do not change TP-23, TP-24, TP-28, or TP-30. US-25 stays Draft. The checks are not implemented.
 
-Amendment approved by mjbvilhena on 2026-11-10. TP-33 fails a finding that has neither a CVSS v3 score nor a database severity. The named exception in that row stays one OSV id and that resolved version, with `Exception approved by mjbvilhena on` and a date. TP-34 does not name a CodeQL exception and its row is unchanged. These checks are not implemented. Status-only update. mjbvilhena said on 2026-11-10 that this needs no approval. US-88, US-89, US-90, and US-91 are approved. Approved on 2026-11-10 by Mikey's Dev Bot, Scout, Mikey's Household Assistant, Mikey's Leisure Assistant and Mikey's Assistant under Miguel's delegation of 2026-11-06. This is an artefact approval. Implementation is not Done. It covers no ruleset change and no vulnerability exception.
+Amendment approved by mjbvilhena on 2026-11-10. TP-33 fails a finding that has neither a CVSS v3 score nor a database severity. The named exception in that row stays one OSV id and that resolved version, with `Exception approved by mjbvilhena on` and a date. TP-34 does not name a CodeQL exception and its row is unchanged. These checks are not implemented. Status-only update. US-88, US-89, US-90, and US-91 are approved. Approved on 2026-11-10 by Mikey's Dev Bot, Scout, Mikey's Household Assistant, Mikey's Leisure Assistant and Mikey's Assistant under Miguel's delegation of 2026-11-06. This is an artefact approval. Implementation is not Done. It covers no ruleset change and no vulnerability exception.
 
 TP-33 through TP-36 are covered by `.github/workflows/qa.yml` and `ReleaseManifestAllowlistTest`. That is not a new test-plan approval. US-25 stays Draft. On 2026-11-10 at 18:02 GMT ruleset 25303010 requires nine checks: Secret scan, Markdown lint, Workflow lint, Build and test, Android lint, CodeQL, Kotlin style, Dependency scan, and Workflow security. This is a status reading. It is not an approval marker. No vulnerability exception line was added.
 
@@ -341,7 +341,7 @@ TP-39 stays planned. That status is not an amendment approval of this plan. The 
 
 Journeys stay JVM plus Robolectric. These rows are CI and one unit assertion. They do not add an emulator.
 
-TP-40 through TP-47 are the US-35 vault key plan rows. Approved by mjbvilhena on 2026-11-28. He typed "Approved 1, 2, 3 and 6" at 09:54 GMT. Decision 6 is these rows and journey J-13. A status cell says passing only where a test really passed. TP-38, TP-41, TP-42, TP-43, TP-44, TP-45, TP-46, and TP-47 say passing. TP-40 stays planned. TP-37 stays planned because the search after the US-37 unlock did not run. TP-39 stays planned. TP-06 and TP-31 say passing. That status is not an amendment approval of the other rows. This block is not an amendment approval of TP-01 through TP-39. The plan is `docs/technical_design/us-35-vault-key-plan.md`.
+TP-40 through TP-47 are the US-35 vault key plan rows. Approved by mjbvilhena on 2026-11-28. Decision 6 is these rows and journey J-13. A status cell says passing only where a test really passed. TP-38, TP-41, TP-42, TP-43, TP-44, TP-45, TP-46, and TP-47 say passing. TP-40 stays planned. TP-37 stays planned because the search after the US-37 unlock did not run. TP-39 stays planned. TP-06 and TP-31 say passing. That status is not an amendment approval of the other rows. This block is not an amendment approval of TP-01 through TP-39. The plan is `docs/technical_design/us-35-vault-key-plan.md`.
 
 | ID | Behavior | Level | Risk if wrong | Status |
 | --- | --- | --- | --- | --- |
