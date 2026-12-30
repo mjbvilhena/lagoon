@@ -84,6 +84,11 @@ jobs:
       - name: Assemble debug and run unit tests
         if: steps.gradle.outputs.present == 'true'
         run: ./gradlew assembleDebug testDebugUnitTest --no-daemon
+      - name: Check the sideload release record
+        if: steps.gradle.outputs.present == 'true'
+        run: |
+          python3 scripts/ci/verify_sideload_release.py --self-test
+          python3 scripts/ci/verify_sideload_release.py
       - name: Checksum the spike debug APK
         if: steps.gradle.outputs.present == 'true'
         run: |
