@@ -34,19 +34,30 @@ class OcrJob(
         if (!acceptance.accepted()) {
             return statuses.status(itemId)
         }
-        statuses.setStatus(itemId, OcrStatus.PENDING)
+        writeStatus(itemId, OcrStatus.PENDING)
         return try {
             finish(item)
         } catch (error: Exception) {
-            statuses.setStatus(itemId, OcrStatus.FAILED)
+            writeStatus(itemId, OcrStatus.FAILED)
             if (permanent(error)) {
                 throw PermanentOcrFailure(error)
             }
             OcrStatus.FAILED
         } catch (_: OutOfMemoryError) {
-            statuses.setStatus(itemId, OcrStatus.FAILED)
+            writeStatus(itemId, OcrStatus.FAILED)
             OcrStatus.FAILED
         }
+    }
+
+    private fun writeStatus(
+        itemId: String,
+        status: OcrStatus,
+    ) {
+        if (store.item(ItemId(itemId)) == null) {
+            statuses.clear(itemId)
+            return
+        }
+        statuses.setStatus(itemId, status)
     }
 
     private fun finish(item: Item): OcrStatus {
@@ -66,14 +77,18 @@ class OcrJob(
         if (!acceptance.accepted()) {
             return statuses.status(item.id.value)
         }
-        val written = store.saveOcrText(item.id, text, clock()) ?: return OcrStatus.NONE
+        val written = store.saveOcrText(item.id, text, clock())
+        if (written == null) {
+            statuses.clear(item.id.value)
+            return OcrStatus.NONE
+        }
         val status =
             if (plan.notRecognized.isNotEmpty()) {
                 OcrStatus.NOT_RECOGNIZED
             } else {
                 OcrStatus.DONE
             }
-        statuses.setStatus(written.id.value, status)
+        writeStatus(written.id.value, status)
         return status
     }
 

@@ -77,38 +77,40 @@ class IsolatedPdfPages(
     ): List<RenderedPage> {
         val data = Parcel.obtain()
         val reply = Parcel.obtain()
+        var handedOff = false
         try {
             data.writeInterfaceToken(PdfOcrService.DESCRIPTOR)
             PdfMemory.of(pdf).writeTo(data)
             data.writeInt(budget.pagesLeft)
             data.writeLong(budget.bytesLeft)
             val finished = CountDownLatch(1)
-            var failure: Exception? = null
+            var failure: Throwable? = null
             var pages: List<RenderedPage>? = null
+            val cap = replyByteCap(budget.bytesLeft)
             Thread {
                 try {
                     binder.transact(PdfOcrService.RENDER, data, reply, 0)
                     reply.readException()
-                    pages = decodePages(PdfMemory.readFrom(reply, replyCap()))
-                } catch (error: Exception) {
+                    pages = decodePages(PdfMemory.readFrom(reply, cap))
+                } catch (error: Throwable) {
                     failure = error
                 } finally {
+                    data.recycle()
+                    reply.recycle()
                     finished.countDown()
                 }
             }.start()
+            handedOff = true
             if (!finished.await(60, TimeUnit.SECONDS)) {
                 throw IllegalStateException("the PDF renderer timed out")
             }
             failure?.let { throw it }
             return pages ?: throw IllegalStateException("the PDF renderer returned no pages")
         } finally {
-            data.recycle()
-            reply.recycle()
+            if (!handedOff) {
+                data.recycle()
+                reply.recycle()
+            }
         }
-    }
-
-    private fun replyCap(): Int {
-        val cap = 4L + OCR_REPLY_PAGE_CAP.toLong() * (16L + OCR_REPLY_IMAGE_CAP.toLong())
-        return cap.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 }

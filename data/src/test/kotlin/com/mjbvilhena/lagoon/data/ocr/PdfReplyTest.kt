@@ -1,9 +1,16 @@
 package com.mjbvilhena.lagoon.data.ocr
 
+import android.os.SharedMemory
 import org.junit.Assert.assertThrows
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.ByteArrayInputStream
 import java.nio.ByteBuffer
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class PdfReplyTest {
     @Test
     fun oversizedAndMalformedRepliesAreRejected() {
@@ -18,6 +25,37 @@ class PdfReplyTest {
         }
     }
 
+    @Test
+    fun anOversizedStreamIsRejectedBeforeTheBodyIsKept() {
+        val cap = replyByteCap(20_000_000L)
+        val declared = cap
+        val header = ByteBuffer.allocate(4).putInt(declared).array()
+        val stream = ByteArrayInputStream(header + ByteArray(declared.coerceAtMost(64)))
+        assertThrows(IllegalArgumentException::class.java) {
+            readBounded(stream, cap)
+        }
+    }
+
+    @Test
+    fun anOversizedSharedRegionIsRejectedBeforeThePayloadIsCopied() {
+        val cap = 64
+        val memory = SharedMemory.create("oversized", cap + 8)
+        try {
+            assertThrows(IllegalArgumentException::class.java) {
+                PdfMemory.readSharedMemory(memory, cap)
+            }
+        } finally {
+            memory.close()
+        }
+    }
+
+    @Test
+    fun aLongReplyWithinThePageBoundDecodes() {
+        val packed = pageReply(count = 501, image = ByteArray(0))
+        val pages = decodePages(packed)
+        org.junit.Assert.assertEquals(501, pages.size)
+    }
+
     private fun pageReply(
         count: Int,
         image: ByteArray,
@@ -25,10 +63,10 @@ class PdfReplyTest {
         val out = java.io.ByteArrayOutputStream()
         val data = java.io.DataOutputStream(out)
         data.writeInt(count)
-        if (count == 1) {
+        repeat(count) { index ->
+            data.writeInt(index)
             data.writeInt(0)
-            data.writeInt(0)
-            data.writeInt(0)
+            data.writeInt(1)
             data.writeInt(image.size)
             data.write(image)
         }

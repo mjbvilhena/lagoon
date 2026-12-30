@@ -13,11 +13,21 @@ import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.FileDescriptor
+import java.io.InputStream
 import java.nio.ByteBuffer
 
-internal const val OCR_REPLY_PAGE_CAP = 500
+/** Bound on page records in one isolated-process reply. Leftover pages are marked not recognized. */
+internal const val OCR_REPLY_PAGE_CAP = 2_000
 
 internal const val OCR_REPLY_IMAGE_CAP = OCR_IMAGE_BYTE_CAP.toInt()
+
+internal const val OCR_REPLY_PAGE_BYTES = 16
+
+internal fun replyByteCap(bytesLeft: Long): Int {
+    val images = bytesLeft.coerceIn(0, OCR_IMAGE_BYTE_CAP)
+    val metadata = 4L + OCR_REPLY_PAGE_CAP.toLong() * OCR_REPLY_PAGE_BYTES
+    return (4L + metadata + images).toInt()
+}
 
 /**
  * Memory-backed region. API 26 uses a memory file descriptor.
@@ -46,12 +56,16 @@ internal class PdfMemory private constructor(
     @RequiresApi(27)
     private fun writeShared(parcel: Parcel) {
         val memory = SharedMemory.create("lagoon-pdf", bytes.size)
-        val mapped = memory.mapReadWrite()
-        mapped.put(bytes)
-        SharedMemory.unmap(mapped)
-        parcel.writeInt(1)
-        parcel.writeParcelable(memory, 0)
-        memory.close()
+        var mapped: ByteBuffer? = null
+        try {
+            mapped = memory.mapReadWrite()
+            mapped.put(bytes)
+            parcel.writeInt(1)
+            parcel.writeParcelable(memory, 0)
+        } finally {
+            mapped?.let { SharedMemory.unmap(it) }
+            memory.close()
+        }
     }
 
     companion object {
@@ -67,7 +81,7 @@ internal class PdfMemory private constructor(
                     if (Build.VERSION.SDK_INT < 27) {
                         throw IllegalStateException("SharedMemory needs API 27")
                     }
-                    readShared(parcel)
+                    readShared(parcel, maxBytes)
                 } else {
                     val descriptor =
                         parcel.readFileDescriptor()
@@ -76,35 +90,92 @@ internal class PdfMemory private constructor(
                         ParcelFileDescriptor
                             .AutoCloseInputStream(
                                 ParcelFileDescriptor.dup(descriptor.fileDescriptor),
-                            ).use { it.readBytes() }
+                            ).use { readBounded(it, maxBytes) }
                     } finally {
                         descriptor.close()
                     }
                 }
-            if (raw.size < 4) {
-                throw IllegalArgumentException("the PDF reply is malformed")
-            }
-            val size = ByteBuffer.wrap(raw, 0, 4).int
-            if (size < 0 || size > maxBytes || raw.size < 4 + size) {
-                throw IllegalArgumentException("the PDF reply is too large")
-            }
-            return raw.copyOfRange(4, 4 + size)
+            return payload(raw, maxBytes)
         }
 
         @RequiresApi(27)
         @Suppress("DEPRECATION")
-        private fun readShared(parcel: Parcel): ByteArray {
+        internal fun readShared(
+            parcel: Parcel,
+            maxBytes: Int,
+        ): ByteArray {
             val memory =
                 parcel.readParcelable<SharedMemory>(SharedMemory::class.java.classLoader)
                     ?: throw IllegalArgumentException("the PDF memory is missing")
             return try {
-                val mapped = memory.mapReadOnly()
-                ByteArray(memory.size).also { mapped.get(it) }
+                readSharedMemory(memory, maxBytes)
             } finally {
                 memory.close()
             }
         }
+
+        @RequiresApi(27)
+        internal fun readSharedMemory(
+            memory: SharedMemory,
+            maxBytes: Int,
+        ): ByteArray {
+            val region = memory.size
+            if (region < 4 || region > maxBytes) {
+                throw IllegalArgumentException("the PDF reply is too large")
+            }
+            var mapped: ByteBuffer? = null
+            try {
+                mapped = memory.mapReadOnly()
+                val declared = mapped.int
+                if (declared < 0 || declared > maxBytes - 4 || declared > region - 4) {
+                    throw IllegalArgumentException("the PDF reply is too large")
+                }
+                val body = ByteArray(declared)
+                mapped.get(body)
+                val raw = ByteArray(4 + declared)
+                ByteBuffer.wrap(raw).putInt(declared)
+                System.arraycopy(body, 0, raw, 4, declared)
+                return raw
+            } finally {
+                mapped?.let { SharedMemory.unmap(it) }
+            }
+        }
     }
+}
+
+internal fun readBounded(
+    stream: InputStream,
+    maxBytes: Int,
+): ByteArray {
+    val header = ByteArray(4)
+    readFully(stream, header)
+    val declared = ByteBuffer.wrap(header).int
+    if (declared < 0 || declared > maxBytes - 4) {
+        throw IllegalArgumentException("the PDF reply is too large")
+    }
+    val body = ByteArray(declared)
+    readFully(stream, body)
+    if (stream.read() != -1) {
+        throw IllegalArgumentException("the PDF reply is too large")
+    }
+    val raw = ByteArray(4 + declared)
+    System.arraycopy(header, 0, raw, 0, 4)
+    System.arraycopy(body, 0, raw, 4, declared)
+    return raw
+}
+
+internal fun payload(
+    raw: ByteArray,
+    maxBytes: Int,
+): ByteArray {
+    if (raw.size < 4) {
+        throw IllegalArgumentException("the PDF reply is malformed")
+    }
+    val size = ByteBuffer.wrap(raw, 0, 4).int
+    if (size < 0 || size > maxBytes - 4 || raw.size < 4 + size) {
+        throw IllegalArgumentException("the PDF reply is too large")
+    }
+    return raw.copyOfRange(4, 4 + size)
 }
 
 internal fun encodePages(pages: List<RenderedPage>): ByteArray {
@@ -163,6 +234,20 @@ private fun memoryDescriptor(memory: MemoryFile): FileDescriptor {
     val method = MemoryFile::class.java.getDeclaredMethod("getFileDescriptor")
     method.isAccessible = true
     return method.invoke(memory) as FileDescriptor
+}
+
+private fun readFully(
+    stream: InputStream,
+    target: ByteArray,
+) {
+    var offset = 0
+    while (offset < target.size) {
+        val read = stream.read(target, offset, target.size - offset)
+        if (read < 0) {
+            throw java.io.IOException("the PDF reply ended early")
+        }
+        offset += read
+    }
 }
 
 @RequiresApi(30)

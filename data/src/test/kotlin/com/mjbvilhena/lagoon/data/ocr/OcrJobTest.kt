@@ -254,6 +254,28 @@ class OcrJobTest {
     }
 
     @Test
+    fun permanentDeleteDuringOcrLeavesNoStatusRow() {
+        val env = env()
+        env.acceptance.setAccepted(true)
+        env.bytes.write("img", byteArrayOf(1))
+        val item = image("photo", "img")
+        env.store.save(item)
+        env.recognizer.onRecognize = {
+            val current = env.store.item(item.id)!!
+            val trashed =
+                com.mjbvilhena.lagoon.domain.item
+                    .moveToTrash(current, endedAt = 7L)
+            env.store.save(trashed)
+            env.store.permanentlyDelete(trashed, writtenAt = 8L)
+        }
+        env.recognizer.next = "Harbour"
+        assertEquals(OcrStatus.NONE, env.job.run("photo"))
+        assertNull(env.store.item(item.id))
+        assertNull(env.store.ocrStatus("photo"))
+        assertEquals(OcrStatus.NONE, env.statuses.status("photo"))
+    }
+
+    @Test
     fun workManagerInputHasTheItemIdOnly() {
         val data =
             androidx.work.Data
@@ -296,13 +318,14 @@ class OcrJobTest {
                 statuses = statuses,
                 clock = { 5L },
             )
-        return Env(store, bytes, acceptance, recognizer, pdf, job)
+        return Env(store, bytes, acceptance, statuses, recognizer, pdf, job)
     }
 
     private class Env(
         val store: ItemStore,
         val bytes: MemoryAttachmentBytes,
         val acceptance: MemoryOcrAcceptance,
+        val statuses: MemoryOcrStatusStore,
         val recognizer: FakeRecognizer,
         val pdf: FakePdfPages,
         val job: OcrJob,

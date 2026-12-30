@@ -23,7 +23,7 @@ internal object PlatformPdfPages {
         val descriptor = memfdPdf(pdf)
         return try {
             PdfRenderer(descriptor).use { renderer ->
-                (0 until renderer.pageCount).map { index ->
+                boundedPages(renderer.pageCount) { index ->
                     if (layers.getOrElse(index) { false }) {
                         RenderedPage(pageIndex = index, image = ByteArray(0), hasTextLayer = true)
                     } else if (budget.pagesLeft <= 0 || budget.bytesLeft <= 0) {
@@ -53,10 +53,23 @@ internal object PlatformPdfPages {
                     }
                 }
             }
+        } catch (error: Exception) {
+            if (opensWithoutPassword(pdf)) {
+                PdfBoxPages().pages("pdf", pdf, budget)
+            } else {
+                throw error
+            }
         } finally {
             descriptor.close()
         }
     }
+
+    private fun opensWithoutPassword(pdf: ByteArray): Boolean =
+        try {
+            PDDocument.load(pdf).use { true }
+        } catch (_: Exception) {
+            false
+        }
 
     private fun textLayers(pdf: ByteArray): List<Boolean> =
         PDDocument.load(pdf).use { document ->
@@ -66,11 +79,15 @@ internal object PlatformPdfPages {
                         startPage = index + 1
                         endPage = index + 1
                     }
-                stripper
-                    .getText(document)
-                    .orEmpty()
-                    .trim()
-                    .isNotEmpty()
+                try {
+                    stripper
+                        .getText(document)
+                        .orEmpty()
+                        .trim()
+                        .isNotEmpty()
+                } catch (_: Exception) {
+                    false
+                }
             }
         }
 

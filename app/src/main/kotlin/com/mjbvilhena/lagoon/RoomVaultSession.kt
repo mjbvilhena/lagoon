@@ -759,10 +759,12 @@ internal class RoomVaultSession private constructor(
     }
 
     override fun newEmptyVault(): String {
-        keys.newEmptyVault()
-        attachments.deleteAll()
-        ocrStatuses.clearAll()
-        ocrScheduler.cancelAll()
+        val outcome = keys.newEmptyVault()
+        if (outcome != VaultOutcome.Unchanged) {
+            attachments.deleteAll()
+            ocrStatuses.clearAll()
+            ocrScheduler.cancelAll()
+        }
         return FORGOTTEN_SENTENCE
     }
 

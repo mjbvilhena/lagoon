@@ -6,6 +6,7 @@ import android.os.Binder
 import android.os.Build
 import android.os.IBinder
 import android.os.Parcel
+import com.mjbvilhena.lagoon.domain.ocr.OCR_PAGE_CAP
 import com.mjbvilhena.lagoon.domain.ocr.OcrRenderBudget
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 
@@ -28,7 +29,7 @@ class PdfOcrService : Service() {
                 data.enforceInterface(DESCRIPTOR)
                 return try {
                     val pdf = PdfMemory.readFrom(data, Int.MAX_VALUE)
-                    val pagesLeft = data.readInt().coerceIn(0, OCR_REPLY_PAGE_CAP)
+                    val pagesLeft = data.readInt().coerceIn(0, OCR_PAGE_CAP)
                     val bytesLeft = data.readLong().coerceIn(0, OCR_IMAGE_BYTE_CAP_LONG)
                     PDFBoxResourceLoader.init(applicationContext)
                     val budget = OcrRenderBudget(pagesLeft = pagesLeft, bytesLeft = bytesLeft)

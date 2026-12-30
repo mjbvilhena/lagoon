@@ -6,24 +6,24 @@ import android.graphics.Color
 import android.graphics.Paint
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.google.mlkit.common.MlKit
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.ByteArrayOutputStream
 
 /**
- * Real bundled OCR on an English sample. This test initializes ML Kit itself.
+ * Real bundled OCR on an English sample. The gate initializes ML Kit once.
+ * A second `MlKit.initialize` throws on ML Kit common 18.11.0.
  * Production acceptance stays off.
  *
  * Run: `./gradlew :data:connectedDebugAndroidTest`
+ * This library test does not run against the minified release app.
  */
 @RunWith(AndroidJUnit4::class)
 class BundledTextRecognitionDeviceTest {
     @Test
     fun bundledModelReadsAnEnglishSample() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        MlKit.initialize(context)
         val gate =
             MlKitGate(
                 context,
