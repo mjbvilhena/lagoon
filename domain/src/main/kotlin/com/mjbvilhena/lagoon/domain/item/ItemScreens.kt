@@ -1,5 +1,6 @@
 package com.mjbvilhena.lagoon.domain.item
 
+import com.mjbvilhena.lagoon.domain.ocr.OcrStatus
 import com.mjbvilhena.lagoon.domain.preview.PreviewChoice
 import com.mjbvilhena.lagoon.domain.preview.askEnablePreview
 import com.mjbvilhena.lagoon.domain.preview.showFetchPreview
@@ -34,6 +35,7 @@ data class DetailContent(
     val foggyPreview: Boolean = false,
     val askEnablePreview: Boolean = false,
     val showFetchPreview: Boolean = false,
+    val ocrStatus: OcrStatus = OcrStatus.NONE,
 )
 
 /** A locked sensitive item shows none of its stored fields. Unlock is US-37. */
@@ -41,6 +43,7 @@ fun detailContent(
     item: Item,
     sensitiveUnlocked: Boolean,
     previewChoice: PreviewChoice = PreviewChoice.UNANSWERED,
+    ocrStatus: OcrStatus = OcrStatus.NONE,
 ): DetailContent {
     if (item.sensitive && !sensitiveUnlocked) {
         return DetailContent(shown = false)
@@ -63,6 +66,7 @@ fun detailContent(
         foggyPreview = item.foggyPreview,
         askEnablePreview = askEnablePreview(item, previewChoice),
         showFetchPreview = showFetchPreview(item, previewChoice),
+        ocrStatus = ocrStatus,
     )
 }
 

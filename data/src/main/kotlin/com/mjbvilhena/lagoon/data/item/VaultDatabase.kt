@@ -13,9 +13,10 @@ import androidx.room.RoomDatabase
         AttachmentEntity::class,
         TombstoneEntity::class,
         PendingDeleteEntity::class,
+        OcrStatusEntity::class,
     ],
-    version = 3,
-    exportSchema = false,
+    version = 4,
+    exportSchema = true,
 )
 abstract class VaultDatabase : RoomDatabase() {
     abstract fun items(): ItemDao
@@ -29,7 +30,7 @@ fun openInMemoryVault(context: Context): VaultDatabase {
     val database =
         Room
             .inMemoryDatabaseBuilder(context, VaultDatabase::class.java)
-            .addMigrations(ITEM_MIGRATION_1_2, ITEM_MIGRATION_2_3)
+            .addMigrations(ITEM_MIGRATION_1_2, ITEM_MIGRATION_2_3, ITEM_MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
     database.prepareSearch()

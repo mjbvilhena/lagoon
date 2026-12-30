@@ -78,6 +78,8 @@ interface VaultSession {
 
     fun detail(id: String): DetailContent?
 
+    fun retryOcr(id: String) = Unit
+
     fun previewFetchCount(): Int = 0
 
     fun confirmPreview(

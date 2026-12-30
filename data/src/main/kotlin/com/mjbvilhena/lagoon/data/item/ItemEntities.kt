@@ -92,6 +92,12 @@ data class AttachmentEntity(
     val displayName: String,
 )
 
+@Entity(tableName = "ocr_status")
+data class OcrStatusEntity(
+    @PrimaryKey val itemId: String,
+    val status: String,
+)
+
 @Entity(tableName = "tombstone")
 data class TombstoneEntity(
     @PrimaryKey val itemId: String,

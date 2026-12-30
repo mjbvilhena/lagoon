@@ -18,6 +18,7 @@ import com.mjbvilhena.lagoon.domain.item.restoreFromTrash
 import com.mjbvilhena.lagoon.domain.item.tombstoneFor
 import com.mjbvilhena.lagoon.domain.item.trashHasEnded
 import com.mjbvilhena.lagoon.domain.item.trashItems
+import com.mjbvilhena.lagoon.domain.ocr.applyOcrText
 import com.mjbvilhena.lagoon.domain.search.MarkedText
 import com.mjbvilhena.lagoon.domain.search.SearchIndex
 import com.mjbvilhena.lagoon.domain.search.SearchMatch
@@ -300,6 +301,45 @@ class ItemStore(
     }
 
     fun usedIds(): Set<String> = database.items().usedIds().toSet()
+
+    fun ocrStatus(itemId: String): String? = database.items().ocrStatus(itemId)
+
+    fun setOcrStatus(
+        itemId: String,
+        status: String,
+    ) {
+        database.items().insertOcrStatus(OcrStatusEntity(itemId, status))
+    }
+
+    fun clearOcrStatus(itemId: String) {
+        database.items().deleteOcrStatus(itemId)
+    }
+
+    fun clearAllOcrStatus() {
+        database.items().deleteAllOcrStatus()
+    }
+
+    /**
+     * Writes OCR text onto the current row only. A missing or trashed item is left unchanged.
+     * The search index is replaced in the same transaction.
+     */
+    fun saveOcrText(
+        itemId: ItemId,
+        text: String?,
+        now: Long,
+    ): Item? {
+        var written: Item? = null
+        database.runInTransaction {
+            val current = item(itemId) ?: return@runInTransaction
+            if (current.inTrash) {
+                return@runInTransaction
+            }
+            val updated = applyOcrText(current, text, now)
+            save(updated)
+            written = updated
+        }
+        return written
+    }
 }
 
 internal fun VaultDatabase.prepareSearch() {

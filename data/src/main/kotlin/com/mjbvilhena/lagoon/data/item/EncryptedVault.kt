@@ -52,7 +52,7 @@ fun openEncryptedVault(
                 Room
                     .databaseBuilder(context, VaultDatabase::class.java, name)
                     .openHelperFactory(factory)
-                    .addMigrations(ITEM_MIGRATION_1_2, ITEM_MIGRATION_2_3)
+                    .addMigrations(ITEM_MIGRATION_1_2, ITEM_MIGRATION_2_3, ITEM_MIGRATION_3_4)
                     .addCallback(EmptyVaultGeneration)
                     .allowMainThreadQueries()
                     .build()

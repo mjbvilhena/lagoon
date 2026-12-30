@@ -166,7 +166,7 @@ class PendingDeleteTest {
     ): VaultDatabase =
         Room
             .databaseBuilder(context, VaultDatabase::class.java, name)
-            .addMigrations(ITEM_MIGRATION_1_2, ITEM_MIGRATION_2_3)
+            .addMigrations(ITEM_MIGRATION_1_2, ITEM_MIGRATION_2_3, ITEM_MIGRATION_3_4)
             .allowMainThreadQueries()
             .build()
 }

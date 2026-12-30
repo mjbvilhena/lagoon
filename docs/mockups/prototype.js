@@ -102,7 +102,7 @@
     return Object.assign({
       id: uid(), type: "note", title: "", body: "", note: "", noteDate: "", tags: [],
       source: "", savedAt: "2026-10-31", url: "", sensitive: false, reminder: "", expiry: "",
-      preview: "none", enrichFailed: false, pages: 0, images: 0, ocr: "", extracted: "",
+      preview: "none", enrichFailed: false, pages: 0, images: 0, ocr: "", ocrStatus: "", extracted: "",
       provenance: false, topicSent: false, trashedAt: "", passwordPdf: false,
       textNotExtracted: false, ownerPasswordOnly: false, pendingTrash: false, done: false, snooze: ""
     }, partial);
@@ -710,6 +710,9 @@
       if (it.body) html += '<p class="body">' + esc(it.body) + "</p>";
       if (it.note) html += '<p class="note">' + esc((it.noteDate || "YYYY-MM-DD") + "\n" + it.note) + "</p>";
       if (it.ocr) html += '<p class="body">' + esc(it.ocr) + "</p>" + btn("copy-ocr", "Copy", "btn-row btn-text");
+      if (it.ocrStatus === "pending") html += '<p class="kicker">pending</p>';
+      if (it.ocrStatus === "failed") html += '<p class="kicker">failed</p>' + btn("retry-ocr", "Retry", "btn-row btn-text");
+      if (it.ocrStatus === "not-recognized") html += '<p class="kicker">not recognized</p>';
       if (it.preview === "ready" || it.type === "image" || (it.type === "pdf" && !it.passwordPdf)) {
         html += '<button type="button" class="attach" data-act="open-fs" aria-label="' + (it.type === "pdf" ? "PDF page" : "Image") + '"><div class="' + artClass(0) + '"></div></button>';
       }
@@ -1512,6 +1515,12 @@
       S.screen = "share";
     },
     "copy-ocr": function () {},
+    "retry-ocr": function () {
+      var it = current();
+      if (!it) return;
+      it.ocrStatus = "pending";
+      render();
+    },
     "open-link": function () {
       var it = current();
       if (it && it.passwordPdf) { S.dialog = { kind: "pdf" }; S.focusDialog = true; return; }

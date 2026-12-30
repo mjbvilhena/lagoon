@@ -57,4 +57,16 @@ interface ItemDao {
 
     @Query("DELETE FROM item WHERE id = :id")
     fun deleteItem(id: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    fun insertOcrStatus(status: OcrStatusEntity)
+
+    @Query("SELECT status FROM ocr_status WHERE itemId = :itemId")
+    fun ocrStatus(itemId: String): String?
+
+    @Query("DELETE FROM ocr_status WHERE itemId = :itemId")
+    fun deleteOcrStatus(itemId: String)
+
+    @Query("DELETE FROM ocr_status")
+    fun deleteAllOcrStatus()
 }

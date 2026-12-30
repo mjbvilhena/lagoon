@@ -7,6 +7,8 @@ import com.mjbvilhena.lagoon.domain.share.IMAGE_BYTE_CAP
 import com.mjbvilhena.lagoon.domain.share.ShareInput
 import com.mjbvilhena.lagoon.domain.share.refusedUri
 import com.mjbvilhena.lagoon.domain.share.uriParts
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 
 /**
  * Reads a share URI for intake. A `file` URI and Lagoon's own FileProvider URI
@@ -39,6 +41,55 @@ class ShareIntake(
             streamSizeBytes = size,
             fileDisplayName = displayName,
         )
+    }
+
+    fun readBytes(
+        uriValue: String?,
+        mimeType: String? = null,
+        ownFileProviderAuthorities: Set<String> = ownAuthorities(),
+    ): ByteArray? {
+        val uri = uriValue?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return null
+        if (refusedUri(uri.scheme, uri.authority, ownFileProviderAuthorities)) {
+            return null
+        }
+        return try {
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                if (mimeType?.startsWith("image/") == true) {
+                    readCapped(stream, IMAGE_BYTE_CAP)
+                } else {
+                    stream.readBytes()
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun ownAuthorities(): Set<String> {
+        val appId = context.packageName
+        val base = appId.removeSuffix(".debug")
+        return setOf("$appId.fileprovider", "$base.fileprovider")
+    }
+
+    private fun readCapped(
+        stream: InputStream,
+        cap: Long,
+    ): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(16 * 1024)
+        var total = 0L
+        while (true) {
+            val read = stream.read(buffer)
+            if (read < 0) {
+                break
+            }
+            total += read
+            if (total > cap) {
+                return null
+            }
+            out.write(buffer, 0, read)
+        }
+        return out.toByteArray()
     }
 
     private fun displayName(uri: Uri): String? {

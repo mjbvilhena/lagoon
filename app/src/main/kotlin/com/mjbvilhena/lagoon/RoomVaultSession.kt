@@ -2,6 +2,11 @@ package com.mjbvilhena.lagoon
 
 import com.mjbvilhena.lagoon.data.cache.DerivedImageCache
 import com.mjbvilhena.lagoon.data.item.ItemStore
+import com.mjbvilhena.lagoon.data.ocr.MemoryAttachmentBytes
+import com.mjbvilhena.lagoon.data.ocr.MemoryOcrAcceptance
+import com.mjbvilhena.lagoon.data.ocr.MemoryOcrStatusStore
+import com.mjbvilhena.lagoon.data.ocr.OcrJob
+import com.mjbvilhena.lagoon.data.ocr.RecordingOcrScheduler
 import com.mjbvilhena.lagoon.data.reminder.MemoryReminderSettings
 import com.mjbvilhena.lagoon.data.reminder.NoOpReminderAlarms
 import com.mjbvilhena.lagoon.data.reminder.ReminderNotifier
@@ -19,6 +24,16 @@ import com.mjbvilhena.lagoon.domain.item.editItem
 import com.mjbvilhena.lagoon.domain.item.homeItems
 import com.mjbvilhena.lagoon.domain.item.setSensitive
 import com.mjbvilhena.lagoon.domain.item.trashActionAllowed
+import com.mjbvilhena.lagoon.domain.item.trashHasEnded
+import com.mjbvilhena.lagoon.domain.ocr.AttachmentBytes
+import com.mjbvilhena.lagoon.domain.ocr.OcrAcceptance
+import com.mjbvilhena.lagoon.domain.ocr.OcrScheduler
+import com.mjbvilhena.lagoon.domain.ocr.OcrStatus
+import com.mjbvilhena.lagoon.domain.ocr.OcrStatusStore
+import com.mjbvilhena.lagoon.domain.ocr.PdfPages
+import com.mjbvilhena.lagoon.domain.ocr.TextRecognizer
+import com.mjbvilhena.lagoon.domain.ocr.detailOcrStatus
+import com.mjbvilhena.lagoon.domain.ocr.needsOcr
 import com.mjbvilhena.lagoon.domain.preview.MemoryPreviewChoices
 import com.mjbvilhena.lagoon.domain.preview.PreviewChoice
 import com.mjbvilhena.lagoon.domain.preview.PreviewChoices
@@ -89,6 +104,13 @@ internal class RoomVaultSession private constructor(
     appLockEnabled: Boolean,
     private val previewFetcher: PreviewFetcher,
     private val previewChoices: PreviewChoices,
+    private val attachments: AttachmentBytes,
+    private val ocrAcceptance: OcrAcceptance,
+    private val ocrStatuses: OcrStatusStore,
+    private val ocrScheduler: OcrScheduler,
+    private val recognizer: TextRecognizer,
+    private val pdfPages: PdfPages,
+    private val readShareBytes: (ShareInput) -> ByteArray?,
 ) : VaultSession {
     private var store: ItemStore = initial
     private var sessionUnlocked: Boolean = unlockedSensitive
@@ -124,6 +146,13 @@ internal class RoomVaultSession private constructor(
         appLockEnabled: Boolean = false,
         previewFetcher: PreviewFetcher = RefusingPreviewFetcher,
         previewChoices: PreviewChoices = MemoryPreviewChoices(),
+        attachments: AttachmentBytes = MemoryAttachmentBytes(),
+        ocrAcceptance: OcrAcceptance = MemoryOcrAcceptance(),
+        ocrStatuses: OcrStatusStore = MemoryOcrStatusStore(),
+        ocrScheduler: OcrScheduler = RecordingOcrScheduler(),
+        recognizer: TextRecognizer = TextRecognizer { "" },
+        pdfPages: PdfPages = PdfPages { _, _, _ -> emptyList() },
+        readShareBytes: (ShareInput) -> ByteArray? = { null },
     ) : this(
         source,
         keys,
@@ -141,6 +170,13 @@ internal class RoomVaultSession private constructor(
         appLockEnabled,
         previewFetcher,
         previewChoices,
+        attachments,
+        ocrAcceptance,
+        ocrStatuses,
+        ocrScheduler,
+        recognizer,
+        pdfPages,
+        readShareBytes,
     )
 
     constructor(
@@ -159,6 +195,13 @@ internal class RoomVaultSession private constructor(
         appLockEnabled: Boolean = false,
         previewFetcher: PreviewFetcher = RefusingPreviewFetcher,
         previewChoices: PreviewChoices = MemoryPreviewChoices(),
+        attachments: AttachmentBytes = MemoryAttachmentBytes(),
+        ocrAcceptance: OcrAcceptance = MemoryOcrAcceptance(),
+        ocrStatuses: OcrStatusStore = MemoryOcrStatusStore(),
+        ocrScheduler: OcrScheduler = RecordingOcrScheduler(),
+        recognizer: TextRecognizer = TextRecognizer { "" },
+        pdfPages: PdfPages = PdfPages { _, _, _ -> emptyList() },
+        readShareBytes: (ShareInput) -> ByteArray? = { null },
     ) : this(
         FixedVaultStore(store),
         keys,
@@ -173,6 +216,15 @@ internal class RoomVaultSession private constructor(
         thisInstallPosts,
         writeCheckIn,
         appLockEnabled,
+        previewFetcher,
+        previewChoices,
+        attachments,
+        ocrAcceptance,
+        ocrStatuses,
+        ocrScheduler,
+        recognizer,
+        pdfPages,
+        readShareBytes,
     )
 
     private var heldShare: ShareInput? = null
@@ -211,6 +263,7 @@ internal class RoomVaultSession private constructor(
                     heldShare = inspected
                     return ShareOutcome.Told(PASSPHRASE_REQUIRED)
                 }
+                rememberShareBytes(decision.item, inspected)
                 return storeIncoming(decision.item, now, today)
             }
         }
@@ -356,8 +409,41 @@ internal class RoomVaultSession private constructor(
             item,
             sensitiveUnlocked = sensitiveUnlocked(),
             previewChoice = previewChoices.choice(id),
+            ocrStatus = detailOcrStatus(item, ocrStatuses.status(id)),
         )
     }
+
+    override fun retryOcr(id: String) {
+        val item = store.item(ItemId(id)) ?: return
+        if (!needsOcr(item) || !ocrAcceptance.accepted()) {
+            return
+        }
+        ocrStatuses.setStatus(id, OcrStatus.PENDING)
+        ocrScheduler.enqueue(id)
+    }
+
+    fun runOcr(itemId: String): OcrStatus =
+        OcrJob(
+            store = store,
+            attachments = attachments,
+            recognizer = recognizer,
+            pdfPages = pdfPages,
+            acceptance = ocrAcceptance,
+            statuses = ocrStatuses,
+            clock = clock,
+        ).run(itemId)
+
+    fun ocrAcceptance(): OcrAcceptance = ocrAcceptance
+
+    fun setOcrAccepted(accepted: Boolean) {
+        (ocrAcceptance as? MemoryOcrAcceptance)?.setAccepted(accepted)
+        (ocrAcceptance as? com.mjbvilhena.lagoon.data.ocr.SharedOcrAcceptance)?.setAccepted(accepted)
+        if (!accepted) {
+            ocrScheduler.cancelAll()
+        }
+    }
+
+    internal fun items(): ItemStore = store
 
     override fun previewFetchCount(): Int = previewFetches
 
@@ -455,6 +541,11 @@ internal class RoomVaultSession private constructor(
     }
 
     override fun expireTrash(now: Long) {
+        val ending = store.all().filter { trashHasEnded(it, now) }
+        ending.forEach { item ->
+            item.attachments.forEach { attachments.delete(it.id) }
+            ocrStatuses.clear(item.id.value)
+        }
         store.expireTrash(now).forEach { id -> alarms.cancel(id.value) }
     }
 
@@ -668,7 +759,12 @@ internal class RoomVaultSession private constructor(
     }
 
     override fun newEmptyVault(): String {
-        keys.newEmptyVault()
+        val outcome = keys.newEmptyVault()
+        if (outcome != VaultOutcome.Unchanged) {
+            attachments.deleteAll()
+            ocrStatuses.clearAll()
+            ocrScheduler.cancelAll()
+        }
         return FORGOTTEN_SENTENCE
     }
 
@@ -679,6 +775,24 @@ internal class RoomVaultSession private constructor(
             topicJobs.cancel(item.id.value)
             thumbnails.evict(item.id.value)
         }
+        queueOcr(item)
+    }
+
+    private fun rememberShareBytes(
+        item: Item,
+        input: ShareInput,
+    ) {
+        val attachment = item.attachments.firstOrNull() ?: return
+        val bytes = readShareBytes(input) ?: return
+        attachments.write(attachment.id, bytes)
+    }
+
+    private fun queueOcr(item: Item) {
+        if (!needsOcr(item) || !ocrAcceptance.accepted()) {
+            return
+        }
+        ocrStatuses.setStatus(item.id.value, OcrStatus.PENDING)
+        ocrScheduler.enqueue(item.id.value)
     }
 
     private fun leaveTrash(

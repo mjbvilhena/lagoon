@@ -12,6 +12,16 @@ import com.mjbvilhena.lagoon.data.crypto.AndroidVaultWrap
 import com.mjbvilhena.lagoon.data.crypto.Argon2RootDeriver
 import com.mjbvilhena.lagoon.data.crypto.AssetCommonPasswords
 import com.mjbvilhena.lagoon.data.crypto.FileVaultKeyStore
+import com.mjbvilhena.lagoon.data.crypto.InstallIdFile
+import com.mjbvilhena.lagoon.data.ocr.DatabaseOcrStatusStore
+import com.mjbvilhena.lagoon.data.ocr.EncryptedAttachmentStore
+import com.mjbvilhena.lagoon.data.ocr.IsolatedPdfPages
+import com.mjbvilhena.lagoon.data.ocr.MlKitGate
+import com.mjbvilhena.lagoon.data.ocr.MlKitTextRecognizer
+import com.mjbvilhena.lagoon.data.ocr.OcrHost
+import com.mjbvilhena.lagoon.data.ocr.SharedOcrAcceptance
+import com.mjbvilhena.lagoon.data.ocr.WorkManagerOcrScheduler
+import com.mjbvilhena.lagoon.data.ocr.deleteLegacyOcrStatusPrefs
 import com.mjbvilhena.lagoon.data.preview.SafePreviewFetch
 import com.mjbvilhena.lagoon.data.preview.SharedPreviewChoices
 import com.mjbvilhena.lagoon.data.reminder.AndroidReminderAlarms
@@ -23,19 +33,22 @@ import com.mjbvilhena.lagoon.data.reminder.SharedInstallPresence
 import com.mjbvilhena.lagoon.data.reminder.SharedReminderSettings
 import com.mjbvilhena.lagoon.data.reminder.notificationsAllowed
 import com.mjbvilhena.lagoon.data.vault.SharedAppLockSettings
+import com.mjbvilhena.lagoon.domain.ocr.OcrStatus
 import com.mjbvilhena.lagoon.domain.reminder.thisInstallPosts
 import com.mjbvilhena.lagoon.domain.vault.SALT_BYTES
 import com.mjbvilhena.lagoon.domain.vault.VaultKeySetup
 import com.mjbvilhena.lagoon.domain.vault.VaultPhase
 import com.mjbvilhena.lagoon.ui.VaultHost
 import com.mjbvilhena.lagoon.ui.VaultSession
+import java.io.File
 import java.security.SecureRandom
 
 open class LagoonApplication :
     Application(),
     VaultHost,
     ReminderHost,
-    ReminderRescheduleHost {
+    ReminderRescheduleHost,
+    OcrHost {
     override val vault: VaultSession by lazy { newVault() }
 
     private val clockReceiver = ReminderRescheduleReceiver()
@@ -105,26 +118,50 @@ open class LagoonApplication :
         val intake = ShareIntake(this)
         val presence = SharedInstallPresence(this)
         val appLock = SharedAppLockSettings(this)
-        return RoomVaultSession(
-            SwitchingVaultStore(this),
-            keys,
-            inspectShare = intake::resolve,
-            alarms = AndroidReminderAlarms(this),
-            reminderSettings = SharedReminderSettings(this),
-            notifier = ReminderNotifier(this) { item -> reminderTapIntent(this, item) },
-            appLockEnabled = appLock.enabled(),
-            notificationsAllowed = { notificationsAllowed(this) },
-            thisInstallPosts = {
-                val ready = keys.phase() == VaultPhase.READY
-                val self = presence.presence(ready)
-                thisInstallPosts(listOf(self), self.installId)
-            },
-            writeCheckIn = { now ->
-                presence.writeCheckIn(now, keys.phase() == VaultPhase.READY)
-            },
-            previewFetcher = SafePreviewFetch(),
-            previewChoices = SharedPreviewChoices(this),
-        )
+        val acceptance = SharedOcrAcceptance(this)
+        deleteLegacyOcrStatusPrefs(this)
+        lateinit var session: RoomVaultSession
+        session =
+            RoomVaultSession(
+                SwitchingVaultStore(this),
+                keys,
+                inspectShare = intake::resolve,
+                alarms = AndroidReminderAlarms(this),
+                reminderSettings = SharedReminderSettings(this),
+                notifier = ReminderNotifier(this) { item -> reminderTapIntent(this, item) },
+                appLockEnabled = appLock.enabled(),
+                notificationsAllowed = { notificationsAllowed(this) },
+                thisInstallPosts = {
+                    val ready = keys.phase() == VaultPhase.READY
+                    val self = presence.presence(ready)
+                    thisInstallPosts(listOf(self), self.installId)
+                },
+                writeCheckIn = { now ->
+                    presence.writeCheckIn(now, keys.phase() == VaultPhase.READY)
+                },
+                previewFetcher = SafePreviewFetch(),
+                previewChoices = SharedPreviewChoices(this),
+                attachments =
+                    EncryptedAttachmentStore(
+                        File(filesDir, "attachments"),
+                        keys,
+                        InstallIdFile(File(filesDir, "install-id")),
+                    ),
+                ocrAcceptance = acceptance,
+                ocrStatuses = DatabaseOcrStatusStore { session.items() },
+                ocrScheduler = WorkManagerOcrScheduler(this),
+                recognizer = MlKitTextRecognizer(MlKitGate(this, acceptance)),
+                pdfPages = IsolatedPdfPages(this),
+                readShareBytes = { input ->
+                    intake.readBytes(input.streamUri, input.mimeType, input.ownFileProviderAuthorities)
+                },
+            )
+        return session
+    }
+
+    override fun runOcr(itemId: String): OcrStatus {
+        val session = vault as? RoomVaultSession ?: return OcrStatus.NONE
+        return session.runOcr(itemId)
     }
 
     private fun registerClockReceiver() {

@@ -41,6 +41,14 @@ val ITEM_MIGRATION_2_3: Migration =
         }
     }
 
+/** Adds an empty OCR status table. Item rows are not rewritten. */
+val ITEM_MIGRATION_3_4: Migration =
+    object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(OCR_STATUS_TABLE)
+        }
+    }
+
 fun migrateLegacyDatabase(
     db: SupportSQLiteDatabase,
     migrationAt: Long,

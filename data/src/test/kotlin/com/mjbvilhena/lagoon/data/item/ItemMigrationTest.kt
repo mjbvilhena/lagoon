@@ -56,7 +56,7 @@ class ItemMigrationTest {
         val opened =
             Room
                 .databaseBuilder(context, VaultDatabase::class.java, name)
-                .addMigrations(fixedClockMigration(migrationAt), ITEM_MIGRATION_2_3)
+                .addMigrations(fixedClockMigration(migrationAt), ITEM_MIGRATION_2_3, ITEM_MIGRATION_3_4)
                 .allowMainThreadQueries()
                 .build()
         val store = ItemStore(opened)
@@ -142,7 +142,7 @@ class ItemMigrationTest {
         val opened =
             Room
                 .databaseBuilder(context, VaultDatabase::class.java, name)
-                .addMigrations(ITEM_MIGRATION_1_2, ITEM_MIGRATION_2_3)
+                .addMigrations(ITEM_MIGRATION_1_2, ITEM_MIGRATION_2_3, ITEM_MIGRATION_3_4)
                 .allowMainThreadQueries()
                 .build()
         val store = ItemStore(opened)
@@ -157,6 +157,51 @@ class ItemMigrationTest {
         assertFalse(kept?.inTrash ?: true)
         assertEquals(1, pending.size)
         assertEquals(4_000L, pending.single().confirmationEndedAt)
+    }
+
+    @Test
+    fun versionThreeGainsAnEmptyOcrStatusTableAndKeepsTheItem() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "vault-v3"
+        context.deleteDatabase(name)
+        val file = context.getDatabasePath(name)
+        file.parentFile?.mkdirs()
+        val sqlite = SQLiteDatabase.openOrCreateDatabase(file, null)
+        sqlite.execSQL(CURRENT_ITEM_TABLE)
+        sqlite.execSQL(PERSONAL_NOTE_TABLE)
+        sqlite.execSQL(PERSONAL_NOTE_INDEX)
+        sqlite.execSQL(ITEM_TAG_TABLE)
+        sqlite.execSQL(ITEM_TAG_INDEX)
+        sqlite.execSQL(ATTACHMENT_TABLE)
+        sqlite.execSQL(ATTACHMENT_INDEX)
+        sqlite.execSQL(TOMBSTONE_TABLE)
+        sqlite.execSQL(PENDING_DELETE_TABLE)
+        sqlite.execSQL(
+            "INSERT INTO item (id, type, title, body, sourceUrl, createdAt, updatedAt, lastSavedAt, " +
+                "inTrash, trashedAt, trashChangedAt, reminderDate, reminderHour, reminderMinute, " +
+                "expiryDate, expiryHour, expiryMinute, userEditedAt, sensitive, firedOccurrences, " +
+                "sourceDomain, sendingApp, ocrText, snapshotText, extractedText, foggyPreview) " +
+                "VALUES ('kept', 'NOTE', 'Kept', 'body', NULL, 10, 15, 20, 0, NULL, NULL, NULL, NULL, NULL, " +
+                "NULL, NULL, NULL, 12, 0, '', NULL, NULL, NULL, NULL, NULL, 0)",
+        )
+        sqlite.version = 3
+        sqlite.close()
+
+        val opened =
+            Room
+                .databaseBuilder(context, VaultDatabase::class.java, name)
+                .addMigrations(ITEM_MIGRATION_1_2, ITEM_MIGRATION_2_3, ITEM_MIGRATION_3_4)
+                .allowMainThreadQueries()
+                .build()
+        val store = ItemStore(opened)
+        val kept = store.item(ItemId("kept"))
+        store.setOcrStatus("kept", "PENDING")
+        val status = store.ocrStatus("kept")
+        opened.close()
+        context.deleteDatabase(name)
+
+        assertEquals("Kept", kept?.title)
+        assertEquals("PENDING", status)
     }
 }
 

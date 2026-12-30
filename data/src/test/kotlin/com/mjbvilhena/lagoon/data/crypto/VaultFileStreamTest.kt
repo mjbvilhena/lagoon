@@ -79,7 +79,7 @@ class VaultFileStreamTest {
         val main = File("src/main/kotlin")
         val files = main.walk().filter { it.isFile && it.extension == "kt" }.toList()
         val names = files.map { it.name }
-        listOf("Thumbnail", "PreviewProducer", "Snapshot", "Ocr", "WebView").forEach { token ->
+        listOf("Thumbnail", "PreviewProducer", "Snapshot", "WebView").forEach { token ->
             assertTrue(names.none { it.contains(token) })
         }
         val cryptoAndVault =
