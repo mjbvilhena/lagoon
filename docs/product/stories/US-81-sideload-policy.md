@@ -3,6 +3,7 @@
 > **Approval status: Approved.**
 > Approved on 2026-10-18 by Scout, Mikey's Dev Bot, Mikey's Assistant, Mikey's Household Assistant and Mikey's Leisure Assistant on behalf of mjbvilhena.
 > Security criteria approved by mjbvilhena on 2026-10-18.
+> Amendment approved by mjbvilhena on 2026-12-30. It covers the developer verification scenario only.
 
 **Epic:** E6.
 
@@ -58,10 +59,10 @@ Publish a sideload signing policy.
 - **Scenario: developer verification** — Must
   - Given the policy page
   - When it is read
-  - Then it follows [Register for limited distribution](https://developer.android.com/developer-verification/guides/limited-distribution), last updated 2026-09-30 UTC: the account is free, it does not ask for a government ID, and it shares with up to 20 devices
-  - And it follows the [verification overview](https://developer.android.com/developer-verification/guides), last updated 2026-08-18 UTC: enforcement named there starts on 2026-09-30 in Brazil, Indonesia, Singapore, and Thailand, and then those protections expand globally to all certified Android devices in 2027, which covers a device in Ireland. The ADB workflow stays the same
-  - And before 2027 the package `com.mjbvilhena.lagoon` is registered with the release key under a limited-distribution account. ADB stays the fallback
-  - And two-step verification and a payments profile are optional on that account. They are not required by the scenarios above
+  - Then it says Lagoon is installed and updated over ADB from a computer, and `com.mjbvilhena.lagoon` is not registered with Google
+  - And it follows the [verification overview](https://developer.android.com/developer-verification/guides), last updated 2026-11-30 UTC: enforcement starts on 2026-09-30 in Brazil, Indonesia, Singapore, and Thailand, and then those protections expand globally to all certified Android devices in 2027, which covers a device in Ireland. The ADB workflow stays the same
+  - And it says no developer account, identity check or payments profile is needed for this route
+  - And it says that if Google changes the ADB workflow, this choice is reviewed before the next release
 - **Scenario: no self-updater** — Must
   - Given the app
   - When he looks for an update control

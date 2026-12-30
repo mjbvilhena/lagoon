@@ -1,6 +1,6 @@
 # Sideload signing policy
 
-This is the written sideload policy for US-81. The approved criteria stay in `docs/product/stories/US-81-sideload-policy.md`. That story is not a design spec. This page does not change those criteria, and it does not mark US-81 Done.
+This is the written sideload policy for US-81. The approved criteria are in `docs/product/stories/US-81-sideload-policy.md`. That story is not a design spec. This page does not mark US-81 Done.
 
 Application id for a release build: `com.mjbvilhena.lagoon`.
 
@@ -75,23 +75,15 @@ A debug build can be installed beside a release build. Its application id ends i
 
 ## Developer verification
 
-The approved story names these two pages:
+Lagoon is installed and updated over ADB from a computer, and `com.mjbvilhena.lagoon` is not registered with Google.
 
-- [Register for limited distribution](https://developer.android.com/developer-verification/guides/limited-distribution), which the story records as last updated 2026-09-30 UTC
-- [Android developer verification](https://developer.android.com/developer-verification/guides), which the story records as last updated 2026-08-18 UTC
+This page follows the [verification overview](https://developer.android.com/developer-verification/guides), last updated 2026-11-30 UTC: enforcement starts on 2026-09-30 in Brazil, Indonesia, Singapore, and Thailand, and then those protections expand globally to all certified Android devices in 2027, which covers a device in Ireland. The ADB workflow stays the same.
 
-The story's Then clauses are: the account is free, it does not ask for a government ID, and it shares with up to 20 devices. Enforcement named on the overview starts on 2026-09-30 in Brazil, Indonesia, Singapore, and Thailand, and then those protections expand globally to all certified Android devices in 2027, which covers a device in Ireland. The ADB workflow stays the same. Before 2027 the package `com.mjbvilhena.lagoon` is registered with the release key under a limited-distribution account. ADB stays the fallback. The story also says two-step verification and a payments profile are optional on that account, and that they are not required by the scenarios above.
+No developer account, identity check or payments profile is needed for this route.
 
-Those approved sentences were not edited.
+If Google changes the ADB workflow, this choice is reviewed before the next release.
 
-The pages were read again on 2026-12-30. They differ from the story:
-
-- The limited-distribution page says last updated 2026-12-01 UTC. It still says the account is free and that a government ID is not required. It says a limited distribution account can share apps with up to 50 devices, not 20. It says 2-Step verification must be turned on, and that a Google payments profile must be linked. The story says those two items are optional.
-- The overview says last updated 2026-11-30 UTC. It still says protections go live on September 30, 2026 in Brazil, Indonesia, Singapore, and Thailand, and that they expand globally for all apps on certified Android devices in 2027. It still says the ADB workflow and experience stays the same. It also says limited distribution shares to up to 50 devices, and that identity verification is not required for limited distribution.
-
-The package is not registered. No release key exists to register. ADB remains the fallback named by the story.
-
-This scenario is unmet. The live pages differ from the approved story, the package is not registered, and reconciling the story with the current pages needs a decision. The story file was not changed.
+The install and update steps are below. This scenario is met. `policyStatesTheDeveloperVerificationClauses` checks that this page states each of those clauses.
 
 ## No self-updater
 
@@ -188,11 +180,37 @@ After the release exists, put the tag, the asset file name, and the two real SHA
 
 Do not publish a hash from a test key. Do not publish a hash of the unsigned APK as the sideload release. Do not open the record pull request before the GitHub Release asset exists.
 
-### Register the package
+### Install or update over ADB
 
-Register `com.mjbvilhena.lagoon` with the release key under a limited-distribution account before 2027. That registration is your step. ADB stays the fallback.
+Lagoon is installed and updated over ADB from a computer. `com.mjbvilhena.lagoon` is not registered with Google.
 
-Re-read the two Android developer pages before you register. They differed from the approved story on 2026-12-30, as the developer-verification section records.
+Turn on USB debugging. On Android 4.2 and higher, Developer options is hidden until it is enabled. On a Samsung Galaxy phone, open Settings > About phone > Software information and tap Build number seven times. Then open Developer options and turn on USB debugging. On Android 9 and higher that switch is under Settings > System > Advanced > Developer options > USB debugging. Connect the phone to the computer with USB. Unlock the phone and accept the prompt that allows debugging from this computer.
+
+Check the connected device:
+
+```bash
+adb devices
+```
+
+The phone must appear with the state `device`. If it shows `unauthorized`, unlock the phone and accept the debugging prompt. If more than one device is listed, disconnect the others.
+
+For the first install of the signed APK:
+
+```bash
+adb install <signed-release-apk>
+```
+
+For an update, use a signed APK with the same application id, the same signing key, and a higher `versionCode`:
+
+```bash
+adb install -r <signed-release-apk>
+```
+
+`adb install -r` reinstalls the existing app and keeps its data.
+
+Never uninstall Lagoon to get past a signature mismatch. Uninstall removes that phone's vault.
+
+Turn USB debugging off when it is not in use.
 
 ## What this policy does not do
 
@@ -200,4 +218,3 @@ Re-read the two Android developer pages before you register. They differed from 
 - It does not add a Gradle signing config.
 - It does not add a self-updater.
 - It does not implement Draft US-24, Draft US-18, or Draft US-21.
-- It does not change the approved US-81 story.

@@ -71,6 +71,24 @@ class SideloadPolicyTest {
     }
 
     @Test
+    fun policyStatesTheDeveloperVerificationClauses() {
+        val root = File(requiredProperty("repoRoot"))
+        val policy = File(root, "docs/product/sideload-signing-policy.md").readText()
+        DEVELOPER_VERIFICATION_CLAUSES.forEach { clause ->
+            assertTrue(clause, policy.contains(clause))
+        }
+        assertTrue(policy.contains("adb devices"))
+        assertTrue(policy.contains("adb install <signed-release-apk>"))
+        assertTrue(policy.contains("adb install -r <signed-release-apk>"))
+        assertTrue(policy.contains("USB debugging"))
+        assertTrue(policy.contains("Never uninstall Lagoon to get past a signature mismatch"))
+        assertTrue(policy.contains("Turn USB debugging off when it is not in use"))
+        assertFalse(policy.contains("limited-distribution"))
+        assertFalse(policy.contains("limited distribution"))
+        assertFalse(policy.contains("Register the package"))
+    }
+
+    @Test
     fun theAppHasNoSelfUpdater() {
         val dump = dumpManifest(apkIn(requiredProperty("releaseApkDir")))
         assertFalse(
@@ -201,6 +219,18 @@ class SideloadPolicyTest {
                 "ACTION_INSTALL_PACKAGE",
                 "PackageInstaller",
                 "application/vnd.android.package-archive",
+            )
+
+        private val DEVELOPER_VERIFICATION_CLAUSES =
+            listOf(
+                "Lagoon is installed and updated over ADB from a computer, and `com.mjbvilhena.lagoon` is not registered with Google",
+                "https://developer.android.com/developer-verification/guides",
+                "last updated 2026-11-30 UTC",
+                "enforcement starts on 2026-09-30 in Brazil, Indonesia, Singapore, and Thailand",
+                "those protections expand globally to all certified Android devices in 2027, which covers a device in Ireland",
+                "The ADB workflow stays the same",
+                "No developer account, identity check or payments profile is needed for this route",
+                "If Google changes the ADB workflow, this choice is reviewed before the next release",
             )
     }
 }
