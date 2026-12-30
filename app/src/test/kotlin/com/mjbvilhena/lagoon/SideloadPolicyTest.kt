@@ -8,7 +8,7 @@ import java.io.File
 
 class SideloadPolicyTest {
     @Test
-    fun policyFileNamesTheDebugBuildAndTheUnpublishedRecord() {
+    fun policyFileNamesTheDebugBuildAndTheRecord() {
         val root = File(requiredProperty("repoRoot"))
         val policy = File(root, "docs/product/sideload-signing-policy.md").readText()
         val record = File(root, "docs/product/sideload-release-record.md").readText()
@@ -17,9 +17,9 @@ class SideloadPolicyTest {
         assertTrue(policy.contains("com.mjbvilhena.lagoon.debug"))
         assertTrue(policy.contains("no self-updater") || policy.contains("No self-updater"))
         assertTrue(policy.contains("No signed release has been verified.") || policy.contains("no signed release has been verified"))
-        assertTrue(record.contains("| Certificate SHA-256 | unpublished |"))
-        assertTrue(record.contains("| APK SHA-256 | unpublished |"))
-        assertFalse(HEX64.containsMatchIn(record))
+        assertTrue(policy.contains("publicly downloadable"))
+        assertTrue(policy.contains("kept with the offline key"))
+        assertRecordIsUnpublishedOrPublished(record)
         val debugId = packageName(apkIn(requiredProperty("debugApkDir")))
         assertTrue(debugId, debugId.endsWith(".debug"))
         assertEquals("com.mjbvilhena.lagoon.debug", debugId)
@@ -28,15 +28,17 @@ class SideloadPolicyTest {
     }
 
     @Test
-    fun unpublishedRecordDoesNotVerifyTheReleaseApk() {
+    fun recordCheckDoesNotTreatTheCiApkAsTheSideloadRelease() {
         val root = File(requiredProperty("repoRoot"))
-        val apk = apkIn(requiredProperty("releaseApkDir"))
+        val record = File(root, "docs/product/sideload-release-record.md").readText()
+        assertRecordIsUnpublishedOrPublished(record)
+        if (!recordIsUnpublished(record)) {
+            return
+        }
         val process =
             ProcessBuilder(
                 "python3",
                 "scripts/ci/verify_sideload_release.py",
-                "--apk",
-                apk.absolutePath,
             ).directory(root)
                 .redirectErrorStream(true)
                 .start()
@@ -44,7 +46,7 @@ class SideloadPolicyTest {
         val code = process.waitFor()
         assertEquals(output, 0, code)
         assertTrue(output, output.contains("No signed release has been verified."))
-        assertTrue(output, output.contains("not the verified sideload release"))
+        assertTrue(output, output.contains("not the sideload release"))
         assertFalse(output, output.contains("matches the published certificate SHA-256"))
     }
 
@@ -136,6 +138,42 @@ class SideloadPolicyTest {
         return exe
     }
 
+    private fun recordField(
+        record: String,
+        field: String,
+    ): String {
+        val match =
+            Regex("""^\|\s*${Regex.escape(field)}\s*\|\s*([^|]+?)\s*\|""", RegexOption.MULTILINE)
+                .find(record)
+        check(match != null) { "missing $field" }
+        return match.groupValues[1].trim()
+    }
+
+    private fun recordIsUnpublished(record: String): Boolean =
+        listOf(
+            "Status",
+            "Release tag",
+            "Asset file name",
+            "Certificate SHA-256",
+            "APK SHA-256",
+        ).all { recordField(record, it) == "unpublished" }
+
+    private fun assertRecordIsUnpublishedOrPublished(record: String) {
+        if (recordIsUnpublished(record)) {
+            assertFalse(HEX64_IN_TEXT.containsMatchIn(record))
+            return
+        }
+        assertEquals("published", recordField(record, "Status"))
+        val tag = recordField(record, "Release tag")
+        val asset = recordField(record, "Asset file name")
+        val cert = recordField(record, "Certificate SHA-256")
+        val apk = recordField(record, "APK SHA-256")
+        assertTrue(tag, TAG.matches(tag))
+        assertTrue(asset, ASSET.matches(asset))
+        assertTrue(cert, HEX64.matches(cert))
+        assertTrue(apk, HEX64.matches(apk))
+    }
+
     private fun requiredProperty(name: String): String = System.getProperty(name) ?: error("missing $name")
 
     private fun apkIn(dirPath: String): File {
@@ -151,7 +189,10 @@ class SideloadPolicyTest {
     }
 
     companion object {
-        private val HEX64 = Regex("""\b[0-9a-fA-F]{64}\b""")
+        private val HEX64 = Regex("""^[0-9a-f]{64}$""")
+        private val HEX64_IN_TEXT = Regex("""\b[0-9a-fA-F]{64}\b""")
+        private val TAG = Regex("""^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$""")
+        private val ASSET = Regex("""^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.apk$""")
 
         private val INSTALL_MARKERS =
             listOf(

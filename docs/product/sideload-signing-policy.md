@@ -6,7 +6,7 @@ Application id for a release build: `com.mjbvilhena.lagoon`.
 
 A later install keeps the vault only when it uses that same application id, the same release key, and a higher `versionCode`.
 
-No release keystore is in this repository. No certificate SHA-256 and no release APK SHA-256 are published. The record is `docs/product/sideload-release-record.md`. Both hashes there are `unpublished`.
+No release keystore is in this repository. No GitHub Release asset, certificate SHA-256, or release APK SHA-256 is published. The record is `docs/product/sideload-release-record.md`. The tag, the asset file name, and both hashes there are `unpublished`.
 
 The Gradle release build has no signing config. `assembleRelease` produces an unsigned APK. That file is not the sideload release. US-91 still states that in `releaseManifestMatchesTheAllowlist`. Signing was not added in this policy.
 
@@ -16,26 +16,28 @@ The release signing key stays offline. It is not committed, not uploaded, and no
 
 Two encrypted backups of that key exist outside the repository. The backups are not the repository, and they are not a CI secret.
 
-The published record is the SHA-256 of the certificate and the SHA-256 of the release APK. Until those two values are published from a real signing, no signed release has been verified.
+The published record is the GitHub Release tag, the asset file name, the SHA-256 of the certificate, and the SHA-256 of the release APK. Until those values are published from a real signing, no signed release has been verified.
 
 This scenario is unmet. The key has not been created, the two backups do not exist, and the hashes are unpublished.
 
 ## The APK signatures
 
-CI is prepared to run `apksigner verify --print-certs` on a release APK. The check is `scripts/ci/verify_sideload_release.py`. It runs inside the existing `Build and test` job. No required check was added, renamed, or removed.
+CI runs `scripts/ci/verify_sideload_release.py` inside the existing `Build and test` job. No required check was added, renamed, or removed. The workflow keeps `contents: read`. No new secret is used.
 
-When both published hashes are real 64-character hex values, that check requires all of the following:
+A fully unpublished record states that no signed release has been verified. A half-filled or malformed record fails. The unsigned APK that CI builds is never the sideload release.
 
-- The file it reads is the release APK under `app/build/outputs/apk/release`.
+When the record is published, the check downloads the named asset from a GitHub Release of `mjbvilhena/lagoon`. The URL is built from that fixed repository, the release tag, and the asset file name. Both names are validated. The download uses HTTPS and stops at 256 MiB. The file is not run or installed. A missing release or asset, a failed download, or any mismatch fails closed.
+
+That downloaded file must meet all of the following:
+
 - `apksigner verify` reports v2 and v3 signatures.
-- The certificate SHA-256 printed by `apksigner verify --print-certs` matches the published certificate SHA-256.
+- `apksigner verify --print-certs` prints one signer certificate.
+- The certificate SHA-256 matches the published certificate SHA-256.
 - The SHA-256 of the APK file matches the published APK SHA-256.
 
-While either published value is `unpublished`, the check states that no signed release has been verified. It does not report the unsigned APK as the verified sideload release. It does not report a test-signed APK as the verified sideload release.
+No v3 rotation proof exists today, because no release key and no rotation exist. If no rotation has happened, the published certificate is the certificate `apksigner verify --print-certs` prints. If the key is ever rotated, the v3 rotation proof is kept with the offline key.
 
-No v3 rotation has happened. No v3 rotation proof is kept, because no release key and no rotation proof exist. If no rotation has happened, the published certificate is the certificate `apksigner verify --print-certs` prints. Whether a later rotation keeps a v3 rotation proof with the offline key is not decided in an approved document.
-
-This scenario is unmet. The CI release APK is unsigned. The published hashes do not exist. No signed release has been verified.
+This scenario is unmet. The published record is unpublished. No signed release has been verified.
 
 ## An upgrade keeps the vault
 
@@ -163,20 +165,28 @@ apksigner sign \
 
 `apksigner` asks for the keystore password. Do not put that password on the command line in a saved script.
 
-Then print the certificate and the file hash:
+### Verify locally
+
+Print the certificate and the file hash:
 
 ```bash
 apksigner verify --print-certs --verbose <signed-release-apk>
 sha256sum <signed-release-apk>
 ```
 
-Confirm the verify output reports v2 and v3. Copy the certificate SHA-256 that command prints, and the APK SHA-256 from `sha256sum`. Those two values are the published record. Do not invent them.
+Confirm the verify output reports v2 and v3, and that it prints one signer certificate. Copy the certificate SHA-256 that command prints, and the APK SHA-256 from `sha256sum`. Do not invent those values.
 
-### Publish the hashes
+### Create the GitHub Release
 
-Put the two real SHA-256 values in `docs/product/sideload-release-record.md`, replacing `unpublished`. Open a pull request for that record change. After that record is on the branch CI builds, `scripts/ci/verify_sideload_release.py` checks v2, v3, the certificate hash, and the APK hash.
+Create a GitHub Release on `mjbvilhena/lagoon` and attach the signed APK. Use a tag and an asset file name that match the record rules: letters, digits, `.`, `_`, or `-`, and an asset name that ends in `.apk`.
 
-Do not publish a hash from a test key. Do not publish a hash of the unsigned APK as the sideload release.
+Creating that release makes the signed APK publicly downloadable. The release key stays offline. The keystore and the passwords are not attached.
+
+### Open the pull request
+
+After the release exists, put the tag, the asset file name, and the two real SHA-256 values in `docs/product/sideload-release-record.md`. Set Status to `published`. Open a pull request for that record change. After that record is on the branch CI builds, `scripts/ci/verify_sideload_release.py` downloads that release asset and checks v2, v3, the certificate hash, and the APK hash.
+
+Do not publish a hash from a test key. Do not publish a hash of the unsigned APK as the sideload release. Do not open the record pull request before the GitHub Release asset exists.
 
 ### Register the package
 

@@ -574,19 +574,48 @@ jobs:
         check_repository(root, commits_for)
 
 
-def test_sideload_record_stays_unpublished_without_a_real_hash() -> None:
+def _record_field(record: str, field: str) -> str:
+    match = re.search(
+        rf"^\|\s*{re.escape(field)}\s*\|\s*([^|]+?)\s*\|",
+        record,
+        re.MULTILINE,
+    )
+    if match is None:
+        raise AssertionError(f"sideload record is missing {field}")
+    return match.group(1).strip()
+
+
+def test_sideload_record_is_unpublished_or_published() -> None:
     record = (ROOT / "docs/product/sideload-release-record.md").read_text(encoding="utf-8")
-    if "| Certificate SHA-256 | unpublished |" not in record:
-        raise AssertionError("certificate hash is not the unpublished marker")
-    if "| APK SHA-256 | unpublished |" not in record:
-        raise AssertionError("APK hash is not the unpublished marker")
-    if re.search(r"\b[0-9a-fA-F]{64}\b", record):
-        raise AssertionError("sideload record contains a 64-character hex value")
+    fields = {
+        name: _record_field(record, name)
+        for name in (
+            "Status",
+            "Release tag",
+            "Asset file name",
+            "Certificate SHA-256",
+            "APK SHA-256",
+        )
+    }
+    unpublished = all(value == "unpublished" for value in fields.values())
+    published = (
+        fields["Status"] == "published"
+        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,99}", fields["Release tag"])
+        and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.apk", fields["Asset file name"])
+        and re.fullmatch(r"[0-9a-f]{64}", fields["Certificate SHA-256"])
+        and re.fullmatch(r"[0-9a-f]{64}", fields["APK SHA-256"])
+    )
+    if unpublished == published:
+        raise AssertionError("sideload record is neither fully unpublished nor validly published")
+    if unpublished and re.search(r"\b[0-9a-fA-F]{64}\b", record):
+        raise AssertionError("unpublished sideload record contains a 64-character hex value")
     script = (ROOT / "scripts/ci/verify_sideload_release.py").read_text(encoding="utf-8")
     if "No signed release has been verified." not in script:
         raise AssertionError("sideload check does not state that no signed release has been verified")
-    if "not the verified sideload release" not in script:
-        raise AssertionError("sideload check can treat an unpublished APK as verified")
+    if "not the sideload release" not in script:
+        raise AssertionError("sideload check can treat the CI APK as the release")
+    if "mjbvilhena/lagoon" not in script:
+        raise AssertionError("sideload check does not pin the download to mjbvilhena/lagoon")
 
 
 def test_dependency_scan_script_fails_closed_on_resolver_error() -> None:
@@ -615,7 +644,7 @@ TESTS = [
     test_pages_and_dispatch_rules,
     test_wip_sha_must_be_rejected_before_it_is_a_ref,
     test_dependency_scan_script_fails_closed_on_resolver_error,
-    test_sideload_record_stays_unpublished_without_a_real_hash,
+    test_sideload_record_is_unpublished_or_published,
 ]
 
 
