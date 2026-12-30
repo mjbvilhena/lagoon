@@ -24,6 +24,7 @@ import com.mjbvilhena.lagoon.domain.item.editItem
 import com.mjbvilhena.lagoon.domain.item.homeItems
 import com.mjbvilhena.lagoon.domain.item.setSensitive
 import com.mjbvilhena.lagoon.domain.item.trashActionAllowed
+import com.mjbvilhena.lagoon.domain.item.trashHasEnded
 import com.mjbvilhena.lagoon.domain.ocr.AttachmentBytes
 import com.mjbvilhena.lagoon.domain.ocr.OcrAcceptance
 import com.mjbvilhena.lagoon.domain.ocr.OcrScheduler
@@ -150,7 +151,7 @@ internal class RoomVaultSession private constructor(
         ocrStatuses: OcrStatusStore = MemoryOcrStatusStore(),
         ocrScheduler: OcrScheduler = RecordingOcrScheduler(),
         recognizer: TextRecognizer = TextRecognizer { "" },
-        pdfPages: PdfPages = PdfPages { _, _ -> emptyList() },
+        pdfPages: PdfPages = PdfPages { _, _, _ -> emptyList() },
         readShareBytes: (ShareInput) -> ByteArray? = { null },
     ) : this(
         source,
@@ -199,7 +200,7 @@ internal class RoomVaultSession private constructor(
         ocrStatuses: OcrStatusStore = MemoryOcrStatusStore(),
         ocrScheduler: OcrScheduler = RecordingOcrScheduler(),
         recognizer: TextRecognizer = TextRecognizer { "" },
-        pdfPages: PdfPages = PdfPages { _, _ -> emptyList() },
+        pdfPages: PdfPages = PdfPages { _, _, _ -> emptyList() },
         readShareBytes: (ShareInput) -> ByteArray? = { null },
     ) : this(
         FixedVaultStore(store),
@@ -437,7 +438,12 @@ internal class RoomVaultSession private constructor(
     fun setOcrAccepted(accepted: Boolean) {
         (ocrAcceptance as? MemoryOcrAcceptance)?.setAccepted(accepted)
         (ocrAcceptance as? com.mjbvilhena.lagoon.data.ocr.SharedOcrAcceptance)?.setAccepted(accepted)
+        if (!accepted) {
+            ocrScheduler.cancelAll()
+        }
     }
+
+    internal fun items(): ItemStore = store
 
     override fun previewFetchCount(): Int = previewFetches
 
@@ -535,6 +541,11 @@ internal class RoomVaultSession private constructor(
     }
 
     override fun expireTrash(now: Long) {
+        val ending = store.all().filter { trashHasEnded(it, now) }
+        ending.forEach { item ->
+            item.attachments.forEach { attachments.delete(it.id) }
+            ocrStatuses.clear(item.id.value)
+        }
         store.expireTrash(now).forEach { id -> alarms.cancel(id.value) }
     }
 
@@ -749,6 +760,9 @@ internal class RoomVaultSession private constructor(
 
     override fun newEmptyVault(): String {
         keys.newEmptyVault()
+        attachments.deleteAll()
+        ocrStatuses.clearAll()
+        ocrScheduler.cancelAll()
         return FORGOTTEN_SENTENCE
     }
 

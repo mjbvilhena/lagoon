@@ -7,12 +7,12 @@ import com.mjbvilhena.lagoon.domain.item.ItemType
 import com.mjbvilhena.lagoon.domain.ocr.AttachmentBytes
 import com.mjbvilhena.lagoon.domain.ocr.OcrAcceptance
 import com.mjbvilhena.lagoon.domain.ocr.OcrPage
+import com.mjbvilhena.lagoon.domain.ocr.OcrRenderBudget
 import com.mjbvilhena.lagoon.domain.ocr.OcrStatus
 import com.mjbvilhena.lagoon.domain.ocr.OcrStatusStore
 import com.mjbvilhena.lagoon.domain.ocr.PdfPages
 import com.mjbvilhena.lagoon.domain.ocr.RenderedPage
 import com.mjbvilhena.lagoon.domain.ocr.TextRecognizer
-import com.mjbvilhena.lagoon.domain.ocr.applyOcrText
 import com.mjbvilhena.lagoon.domain.ocr.needsOcr
 import com.mjbvilhena.lagoon.domain.ocr.planOcr
 import com.mjbvilhena.lagoon.domain.ocr.recognizedText
@@ -37,8 +37,11 @@ class OcrJob(
         statuses.setStatus(itemId, OcrStatus.PENDING)
         return try {
             finish(item)
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             statuses.setStatus(itemId, OcrStatus.FAILED)
+            if (permanent(error)) {
+                throw PermanentOcrFailure(error)
+            }
             OcrStatus.FAILED
         } catch (_: OutOfMemoryError) {
             statuses.setStatus(itemId, OcrStatus.FAILED)
@@ -60,33 +63,39 @@ class OcrJob(
                 }
             }
         val text = recognizedText(parts)
-        store.save(applyOcrText(item, text, clock()))
+        if (!acceptance.accepted()) {
+            return statuses.status(item.id.value)
+        }
+        val written = store.saveOcrText(item.id, text, clock()) ?: return OcrStatus.NONE
         val status =
             if (plan.notRecognized.isNotEmpty()) {
                 OcrStatus.NOT_RECOGNIZED
             } else {
                 OcrStatus.DONE
             }
-        statuses.setStatus(item.id.value, status)
+        statuses.setStatus(written.id.value, status)
         return status
     }
 
-    private fun renderedPages(item: Item): Map<String, List<RenderedPage>> =
-        item.attachments
+    private fun renderedPages(item: Item): Map<String, List<RenderedPage>> {
+        val budget = OcrRenderBudget()
+        return item.attachments
             .mapNotNull { attachment ->
                 val bytes = attachments.read(attachment.id) ?: return@mapNotNull null
                 if (item.type == ItemType.PDF || attachment.displayName.endsWith(".pdf", ignoreCase = true)) {
-                    attachment.id to pdfPages.pages(attachment.id, bytes)
+                    attachment.id to pdfPages.pages(attachment.id, bytes, budget)
                 } else {
                     null
                 }
             }.toMap()
+    }
 
     private fun pagesOf(
         item: Item,
         rendered: Map<String, List<RenderedPage>>,
-    ): List<OcrPage> =
-        item.attachments.flatMap { attachment ->
+    ): List<OcrPage> {
+        val budget = OcrRenderBudget()
+        return item.attachments.flatMap { attachment ->
             val bytes = attachments.read(attachment.id) ?: return@flatMap emptyList()
             val pdf = rendered[attachment.id]
             if (pdf != null) {
@@ -96,19 +105,26 @@ class OcrJob(
                         pageIndex = page.pageIndex,
                         imageBytes = page.image.size,
                         hasTextLayer = page.hasTextLayer,
+                        skippedByCap = page.skippedByCap,
                     )
                 }
             } else {
+                val skipped = !budget.canRender(bytes.size)
+                if (!skipped) {
+                    budget.take(1, bytes.size)
+                }
                 listOf(
                     OcrPage(
                         attachmentId = attachment.id,
                         pageIndex = 0,
                         imageBytes = bytes.size,
                         hasTextLayer = false,
+                        skippedByCap = skipped,
                     ),
                 )
             }
         }
+    }
 
     private fun imageOf(
         page: OcrPage,
@@ -120,4 +136,10 @@ class OcrJob(
         }
         return attachments.read(page.attachmentId) ?: ByteArray(0)
     }
+
+    private fun permanent(error: Exception): Boolean = error is IllegalArgumentException || error is PermanentOcrFailure
 }
+
+class PermanentOcrFailure(
+    cause: Throwable,
+) : RuntimeException(cause)

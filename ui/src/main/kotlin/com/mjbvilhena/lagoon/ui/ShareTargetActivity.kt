@@ -19,7 +19,7 @@ import com.mjbvilhena.lagoon.domain.share.WHICH_ITEM
 import java.time.Instant
 import java.time.ZoneId
 
-/** Share target. One tap stores a link or plain text, or says that nothing was saved. */
+/** Share target. One tap stores a link, plain text, an image, or a PDF, or says that nothing was saved. */
 class ShareTargetActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

@@ -27,6 +27,14 @@ class MemoryOcrStatusStore : OcrStatusStore {
     ) {
         statuses[itemId] = status
     }
+
+    override fun clear(itemId: String) {
+        statuses.remove(itemId)
+    }
+
+    override fun clearAll() {
+        statuses.clear()
+    }
 }
 
 class MemoryAttachmentBytes : AttachmentBytes {
@@ -40,12 +48,26 @@ class MemoryAttachmentBytes : AttachmentBytes {
     ) {
         files[attachmentId] = bytes.copyOf()
     }
+
+    override fun delete(attachmentId: String) {
+        files.remove(attachmentId)
+    }
+
+    override fun deleteAll() {
+        files.clear()
+    }
 }
 
 class RecordingOcrScheduler : OcrScheduler {
     val queued = mutableListOf<String>()
+    var cancelled = false
 
     override fun enqueue(itemId: String) {
         queued += itemId
+    }
+
+    override fun cancelAll() {
+        cancelled = true
+        queued.clear()
     }
 }

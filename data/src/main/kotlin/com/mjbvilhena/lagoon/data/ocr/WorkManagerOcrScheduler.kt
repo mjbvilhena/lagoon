@@ -15,11 +15,16 @@ class WorkManagerOcrScheduler(
         val request =
             OneTimeWorkRequestBuilder<OcrWorker>()
                 .setInputData(Data.Builder().putString(OcrWorker.ITEM_ID, itemId).build())
+                .addTag(OcrWorker.TAG)
                 .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             OcrWorker.UNIQUE_PREFIX + itemId,
             ExistingWorkPolicy.REPLACE,
             request,
         )
+    }
+
+    override fun cancelAll() {
+        WorkManager.getInstance(context).cancelAllWorkByTag(OcrWorker.TAG)
     }
 }

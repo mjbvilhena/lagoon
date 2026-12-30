@@ -38,7 +38,9 @@ class BundledTextRecognitionTest {
         val service = File(root, "data/src/main/kotlin/com/mjbvilhena/lagoon/data/ocr/PdfOcrService.kt").readText()
         assertFalse(isolated.contains("writeByteArray"))
         assertFalse(service.contains("writeByteArray"))
-        assertTrue(isolated.contains("writeFileDescriptor"))
+        assertTrue(isolated.contains("SharedMemory") || isolated.contains("PdfMemory"))
+        val appManifest = File(root, "app/src/main/AndroidManifest.xml").readText()
+        assertFalse(appManifest.contains("PdfOcrService"))
         assertTrue(
             File(root, "data/src/main/AndroidManifest.xml").readText().contains("isolatedProcess"),
         )

@@ -3,17 +3,15 @@ package com.mjbvilhena.lagoon.data.ocr
 import android.app.Service
 import android.content.Intent
 import android.os.Binder
+import android.os.Build
 import android.os.IBinder
 import android.os.Parcel
-import android.os.ParcelFileDescriptor
+import com.mjbvilhena.lagoon.domain.ocr.OcrRenderBudget
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
-import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
-import java.io.DataOutputStream
 
 /**
- * PdfBox runs in an isolated process. The service is not exported.
- * PDF bytes and page images travel on pipes, not as a vault path and not in a Parcel.
+ * PDF rendering runs in an isolated process. The service is not exported.
+ * PDF bytes and page images travel on a memory-backed descriptor.
  */
 class PdfOcrService : Service() {
     private val binder =
@@ -28,44 +26,25 @@ class PdfOcrService : Service() {
                     return super.onTransact(code, data, reply, flags)
                 }
                 data.enforceInterface(DESCRIPTOR)
-                val input =
-                    data.readFileDescriptor()
-                        ?: throw IllegalStateException("the PDF pipe is missing")
-                val pdf =
-                    try {
-                        ParcelFileDescriptor.AutoCloseInputStream(ParcelFileDescriptor.dup(input.fileDescriptor)).use { stream ->
-                            DataInputStream(stream).use { dataIn ->
-                                val size = dataIn.readInt()
-                                if (size < 0) {
-                                    ByteArray(0)
-                                } else {
-                                    ByteArray(size).also { dataIn.readFully(it) }
-                                }
-                            }
+                return try {
+                    val pdf = PdfMemory.readFrom(data, Int.MAX_VALUE)
+                    val pagesLeft = data.readInt().coerceIn(0, OCR_REPLY_PAGE_CAP)
+                    val bytesLeft = data.readLong().coerceIn(0, OCR_IMAGE_BYTE_CAP_LONG)
+                    PDFBoxResourceLoader.init(applicationContext)
+                    val budget = OcrRenderBudget(pagesLeft = pagesLeft, bytesLeft = bytesLeft)
+                    val pages =
+                        if (Build.VERSION.SDK_INT >= 30) {
+                            PlatformPdfPages.pages(pdf, budget)
+                        } else {
+                            PdfBoxPages().pages("pdf", pdf, budget)
                         }
-                    } finally {
-                        input.close()
-                    }
-                PDFBoxResourceLoader.init(applicationContext)
-                val pages = PdfBoxPages().pages("pdf", pdf)
-                val pipe = ParcelFileDescriptor.createPipe()
-                Thread {
-                    ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { stream ->
-                        DataOutputStream(stream).use { out ->
-                            out.writeInt(pages.size)
-                            pages.forEach { page ->
-                                out.writeInt(page.pageIndex)
-                                out.writeInt(if (page.hasTextLayer) 1 else 0)
-                                out.writeInt(page.image.size)
-                                out.write(page.image)
-                            }
-                        }
-                    }
-                }.start()
-                reply?.writeNoException()
-                reply?.writeFileDescriptor(pipe[0].fileDescriptor)
-                pipe[0].close()
-                return true
+                    reply?.writeNoException()
+                    PdfMemory.of(encodePages(pages)).writeTo(reply ?: Parcel.obtain())
+                    true
+                } catch (error: Exception) {
+                    reply?.writeException(error)
+                    true
+                }
             }
         }
 
@@ -74,25 +53,6 @@ class PdfOcrService : Service() {
     companion object {
         const val DESCRIPTOR = "com.mjbvilhena.lagoon.data.ocr.PdfOcrService"
         const val RENDER = IBinder.FIRST_CALL_TRANSACTION
+        private const val OCR_IMAGE_BYTE_CAP_LONG = 20_000_000L
     }
 }
-
-internal fun writePdfPipe(pdf: ByteArray): ParcelFileDescriptor {
-    val pipe = ParcelFileDescriptor.createPipe()
-    Thread {
-        ParcelFileDescriptor.AutoCloseOutputStream(pipe[1]).use { stream ->
-            val out = DataOutputStream(stream)
-            out.writeInt(pdf.size)
-            out.write(pdf)
-            out.flush()
-        }
-    }.start()
-    return pipe[0]
-}
-
-internal fun readPagesPipe(descriptor: ParcelFileDescriptor): ByteArray =
-    ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { stream ->
-        val buffer = ByteArrayOutputStream()
-        stream.copyTo(buffer)
-        buffer.toByteArray()
-    }

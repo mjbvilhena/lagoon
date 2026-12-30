@@ -28,6 +28,7 @@ data class OcrPage(
     val pageIndex: Int,
     val imageBytes: Int,
     val hasTextLayer: Boolean,
+    val skippedByCap: Boolean = false,
 )
 
 data class OcrPlan(
@@ -57,7 +58,7 @@ fun planOcr(pages: List<OcrPage>): OcrPlan {
             return@forEach
         }
         val nextBytes = usedBytes + page.imageBytes.coerceAtLeast(0)
-        if (capped || usedPages >= OCR_PAGE_CAP || nextBytes > OCR_IMAGE_BYTE_CAP) {
+        if (page.skippedByCap || capped || usedPages >= OCR_PAGE_CAP || nextBytes > OCR_IMAGE_BYTE_CAP) {
             capped = true
             leftover += page
             return@forEach
@@ -86,15 +87,6 @@ interface OcrAcceptance {
     fun accepted(): Boolean
 }
 
-interface OcrStatusStore {
-    fun status(itemId: String): OcrStatus
-
-    fun setStatus(
-        itemId: String,
-        status: OcrStatus,
-    )
-}
-
 interface AttachmentBytes {
     fun read(attachmentId: String): ByteArray?
 
@@ -102,16 +94,36 @@ interface AttachmentBytes {
         attachmentId: String,
         bytes: ByteArray,
     )
+
+    fun delete(attachmentId: String) = Unit
+
+    fun deleteAll() = Unit
 }
 
 interface OcrScheduler {
     fun enqueue(itemId: String)
+
+    fun cancelAll() = Unit
+}
+
+interface OcrStatusStore {
+    fun status(itemId: String): OcrStatus
+
+    fun setStatus(
+        itemId: String,
+        status: OcrStatus,
+    )
+
+    fun clear(itemId: String) = Unit
+
+    fun clearAll() = Unit
 }
 
 fun interface PdfPages {
     fun pages(
         attachmentId: String,
         pdf: ByteArray,
+        budget: OcrRenderBudget,
     ): List<RenderedPage>
 }
 
@@ -119,4 +131,21 @@ data class RenderedPage(
     val pageIndex: Int,
     val image: ByteArray,
     val hasTextLayer: Boolean,
+    val skippedByCap: Boolean = false,
 )
+
+/** Remaining scanned pages and image bytes the renderer may still produce. */
+class OcrRenderBudget(
+    var pagesLeft: Int = OCR_PAGE_CAP,
+    var bytesLeft: Long = OCR_IMAGE_BYTE_CAP,
+) {
+    fun canRender(imageBytes: Int): Boolean = pagesLeft > 0 && imageBytes.toLong() <= bytesLeft
+
+    fun take(
+        pages: Int,
+        imageBytes: Int,
+    ) {
+        pagesLeft -= pages
+        bytesLeft -= imageBytes.toLong().coerceAtLeast(0)
+    }
+}

@@ -107,7 +107,7 @@ class TrashStoreTest {
     fun schemaVersionThreeAlreadyHoldsTrashTombstoneAndFiredState() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = openInMemoryVault(context)
-        assertEquals(3, database.openHelper.readableDatabase.version)
+        assertEquals(4, database.openHelper.readableDatabase.version)
         val store = ItemStore(database)
         store.prepareSearch()
         val item =

@@ -1,12 +1,13 @@
 package com.mjbvilhena.lagoon.data.ocr
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.mjbvilhena.lagoon.domain.ocr.TextRecognizer
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.TimeoutException
 
 /** Bundled Latin model. Image bytes stay in memory. */
 class MlKitTextRecognizer(
@@ -16,27 +17,40 @@ class MlKitTextRecognizer(
         if (!gate.ensureInitialized()) {
             throw IllegalStateException("ML Kit is not started")
         }
-        val bitmap = BitmapFactory.decodeByteArray(image, 0, image.size) ?: return ""
-        val recognizer = TextRecognition.getClient(BundledLatinOptions())
-        val done = CountDownLatch(1)
-        val text = AtomicReference("")
-        val failure = AtomicReference<Exception?>(null)
-        recognizer
-            .process(InputImage.fromBitmap(bitmap, 0))
-            .addOnSuccessListener { result ->
-                text.set(result.text.orEmpty())
-                done.countDown()
-            }.addOnFailureListener { error ->
-                failure.set(error)
-                done.countDown()
+        val bitmap = decodeBounded(image) ?: return ""
+        val recognizer = TextRecognition.getClient(BundledLatinOptions)
+        val task = recognizer.process(InputImage.fromBitmap(bitmap, 0))
+        return try {
+            Tasks.await(task, 30, TimeUnit.SECONDS).text.orEmpty()
+        } catch (timeout: TimeoutException) {
+            task.addOnCompleteListener {
+                recognizer.close()
+                bitmap.recycle()
             }
-        val finished = done.await(30, TimeUnit.SECONDS)
-        recognizer.close()
-        bitmap.recycle()
-        if (!finished) {
-            throw IllegalStateException("text recognition timed out")
+            throw IllegalStateException("text recognition timed out", timeout)
+        } finally {
+            if (task.isComplete) {
+                recognizer.close()
+                bitmap.recycle()
+            }
         }
-        failure.get()?.let { throw it }
-        return text.get()
+    }
+
+    private fun decodeBounded(image: ByteArray): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(image, 0, image.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            return null
+        }
+        var sample = 1
+        while (bounds.outWidth / sample > MAX_EDGE || bounds.outHeight / sample > MAX_EDGE) {
+            sample *= 2
+        }
+        val options = BitmapFactory.Options().apply { inSampleSize = sample }
+        return BitmapFactory.decodeByteArray(image, 0, image.size, options)
+    }
+
+    private companion object {
+        const val MAX_EDGE = 2048
     }
 }

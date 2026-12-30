@@ -1,6 +1,7 @@
 package com.mjbvilhena.lagoon.data.ocr
 
 import android.graphics.Bitmap
+import com.mjbvilhena.lagoon.domain.ocr.OcrRenderBudget
 import com.mjbvilhena.lagoon.domain.ocr.PdfPages
 import com.mjbvilhena.lagoon.domain.ocr.RenderedPage
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -10,14 +11,18 @@ import java.io.ByteArrayOutputStream
 
 /**
  * Reads PDF pages from memory. A page with a text layer is not rendered for OCR.
- * No plaintext PDF or page file is written.
+ * Rendering stops at the remaining page and byte budget. No plaintext file is written.
  */
 class PdfBoxPages : PdfPages {
     override fun pages(
         attachmentId: String,
         pdf: ByteArray,
+        budget: OcrRenderBudget,
     ): List<RenderedPage> {
         PDDocument.load(pdf).use { document ->
+            if (document.isEncrypted && document.currentAccessPermission?.canExtractContent() != true) {
+                throw IllegalArgumentException("the PDF needs a password")
+            }
             val renderer = PDFRenderer(document)
             return (0 until document.numberOfPages).map { index ->
                 val stripper =
@@ -28,11 +33,28 @@ class PdfBoxPages : PdfPages {
                 val layer = stripper.getText(document).orEmpty().trim()
                 if (layer.isNotEmpty()) {
                     RenderedPage(pageIndex = index, image = ByteArray(0), hasTextLayer = true)
+                } else if (budget.pagesLeft <= 0 || budget.bytesLeft <= 0) {
+                    RenderedPage(
+                        pageIndex = index,
+                        image = ByteArray(0),
+                        hasTextLayer = false,
+                        skippedByCap = true,
+                    )
                 } else {
                     val bitmap = renderer.renderImage(index)
                     val image = png(bitmap)
                     bitmap.recycle()
-                    RenderedPage(pageIndex = index, image = image, hasTextLayer = false)
+                    if (!budget.canRender(image.size)) {
+                        RenderedPage(
+                            pageIndex = index,
+                            image = ByteArray(0),
+                            hasTextLayer = false,
+                            skippedByCap = true,
+                        )
+                    } else {
+                        budget.take(1, image.size)
+                        RenderedPage(pageIndex = index, image = image, hasTextLayer = false)
+                    }
                 }
             }
         }

@@ -40,7 +40,45 @@ class EncryptedAttachmentStoreTest {
         assertFalse(String(onDisk, Charsets.ISO_8859_1).contains("Harbour-plain-bytes"))
         assertArrayEquals(plain, store.read("att1"))
         assertTrue(directory.walkTopDown().none { it.name.endsWith(".png") || it.name.endsWith(".jpg") })
+        assertTrue(directory.walkTopDown().none { it.name.endsWith(".tmp") })
     }
+
+    @Test
+    fun dotIdsAreRejectedAndAMissingHeaderFails() {
+        val directory = Files.createTempDirectory("ocr-attach-bad").toFile()
+        val store =
+            EncryptedAttachmentStore(
+                directory,
+                readyKeys(),
+                InstallIdFile(File(directory, "install-id")),
+            )
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            store.write(".", byteArrayOf(1))
+        }
+        org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
+            store.write("..", byteArrayOf(1))
+        }
+        val empty =
+            EncryptedAttachmentStore(
+                directory,
+                emptyKeys(),
+                InstallIdFile(File(directory, "install-id")),
+            )
+        org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+            empty.write("att1", byteArrayOf(1))
+        }
+    }
+
+    private fun emptyKeys(): VaultKeySetup =
+        VaultKeySetup(
+            deriver = RootKeyDeriver { _, _ -> DeriveOutcome.Key(ByteArray(32) { 2 }) },
+            wrapper = MemoryWrap(),
+            check = AesGcmKeyCheck(),
+            store = MemoryKeyStore(),
+            passwords = CommonPasswordList { false },
+            clock = Clock { 1L },
+            salts = SaltSource { ByteArray(SALT_BYTES) { 4 } },
+        )
 
     private fun readyKeys(): VaultKeySetup {
         val wrapper = MemoryWrap()

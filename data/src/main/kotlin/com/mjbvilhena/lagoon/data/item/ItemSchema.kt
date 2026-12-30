@@ -79,6 +79,12 @@ internal const val TOMBSTONE_TABLE =
  * The pending delete lives in the vault database. The row is the item id and,
  * once the confirmation has ended, that instant. It does not store the item body.
  */
+internal const val OCR_STATUS_TABLE =
+    "CREATE TABLE IF NOT EXISTS `ocr_status` (" +
+        "`itemId` TEXT NOT NULL, " +
+        "`status` TEXT NOT NULL, " +
+        "PRIMARY KEY(`itemId`))"
+
 internal const val PENDING_DELETE_TABLE =
     "CREATE TABLE IF NOT EXISTS `pending_delete` (" +
         "`itemId` TEXT NOT NULL, " +

@@ -26,11 +26,6 @@
         android:usesCleartextTraffic="false"
         tools:targetApi="31">
 
-        <service
-            android:name="com.mjbvilhena.lagoon.data.ocr.PdfOcrService"
-            android:exported="false"
-            android:isolatedProcess="true" />
-
         <activity
             android:name="com.mjbvilhena.lagoon.ui.LauncherActivity"
             android:exported="true"

@@ -216,6 +216,44 @@ class OcrJobTest {
     }
 
     @Test
+    fun finishingOcrKeepsAConcurrentEditSensitiveMarkAndTrash() {
+        val env = env()
+        env.acceptance.setAccepted(true)
+        env.bytes.write("img", byteArrayOf(1))
+        val item = image("photo", "img")
+        env.store.save(item)
+        env.recognizer.onRecognize = {
+            val current = env.store.item(item.id)!!
+            env.store.save(current.copy(title = "Edited", sensitive = true))
+        }
+        env.recognizer.next = "Harbour"
+        assertEquals(OcrStatus.DONE, env.job.run("photo"))
+        val stored = env.store.item(item.id)!!
+        assertEquals("Edited", stored.title)
+        assertTrue(stored.sensitive)
+        assertEquals("Harbour", stored.ocrText)
+        assertTrue(env.store.match(listOf("Harbour"), com.mjbvilhena.lagoon.domain.search.SEARCH_WEIGHTS).any { it.itemId == "photo" })
+
+        env.recognizer.onRecognize = {
+            val current = env.store.item(item.id)!!
+            env.store.save(
+                com.mjbvilhena.lagoon.domain.item
+                    .moveToTrash(current, endedAt = 9L),
+            )
+        }
+        env.recognizer.next = "should not land"
+        assertEquals(OcrStatus.NONE, env.job.run("photo"))
+        val trashed = env.store.item(item.id)!!
+        assertTrue(trashed.inTrash)
+        assertEquals("Harbour", trashed.ocrText)
+
+        env.store.permanentlyDelete(trashed, writtenAt = 10L)
+        env.recognizer.onRecognize = {}
+        assertEquals(OcrStatus.NONE, env.job.run("photo"))
+        assertNull(env.store.item(item.id))
+    }
+
+    @Test
     fun workManagerInputHasTheItemIdOnly() {
         val data =
             androidx.work.Data
@@ -275,9 +313,11 @@ class OcrJobTest {
         var answers: MutableList<String>? = null
         var calls: Int = 0
         var fail: Boolean = false
+        var onRecognize: () -> Unit = {}
 
         override fun recognize(image: ByteArray): String {
             calls += 1
+            onRecognize()
             if (fail) {
                 throw IllegalStateException("recognizer failed")
             }
@@ -292,6 +332,7 @@ class OcrJobTest {
         override fun pages(
             attachmentId: String,
             pdf: ByteArray,
+            budget: com.mjbvilhena.lagoon.domain.ocr.OcrRenderBudget,
         ): List<RenderedPage> = pages
     }
 }
