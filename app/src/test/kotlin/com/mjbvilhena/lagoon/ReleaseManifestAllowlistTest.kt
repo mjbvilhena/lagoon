@@ -450,6 +450,8 @@ class ReleaseManifestAllowlistTest {
                 "android.permission.WRITE_SETTINGS",
                 "android.permission.FOREGROUND_SERVICE",
                 "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+                "android.permission.REQUEST_INSTALL_PACKAGES",
+                "android.permission.REQUEST_DELETE_PACKAGES",
             )
 
         private val PROTECTED_PERMISSIONS =
